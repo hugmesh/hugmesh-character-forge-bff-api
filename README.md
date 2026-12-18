@@ -392,7 +392,8 @@ never lands in an image layer.
 
 ## Deploy
 
-[`deploy/`](deploy) holds the Kustomize manifests (deployment + service + HPA),
+[`deploy/`](deploy) holds the Kustomize manifests (deployment + service; the autoscaler lives only
+in the generator manifests),
 and [`hugmesh-deploy.yaml`](hugmesh-deploy.yaml) is the per-repo catalog
 descriptor. The authoritative production manifests live in
 [`hugmesh-generator`](https://github.com/hugmesh/hugmesh-generator)'s
