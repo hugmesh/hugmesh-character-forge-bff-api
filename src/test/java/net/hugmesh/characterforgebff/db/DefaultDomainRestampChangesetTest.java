@@ -12,7 +12,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import liquibase.Contexts;
 import liquibase.LabelExpression;
@@ -62,6 +65,8 @@ class DefaultDomainRestampChangesetTest extends PostgresTestSupport {
 
     private static final AtomicInteger DB_SEQ = new AtomicInteger();
     private static final AtomicInteger ROW_SEQ = new AtomicInteger();
+    /** Rows already at 'default' after migrating (seed changesets), per database and table. */
+    private static final Map<String, Integer> BASELINE = new ConcurrentHashMap<>();
     private static final String RUN = Long.toString(System.nanoTime() % 1_000_000_000L, 36);
 
     private static String freshDatabase() throws Exception {
@@ -117,13 +122,14 @@ class DefaultDomainRestampChangesetTest extends PostgresTestSupport {
     private static void seedRow(final Connection c, final String table, final String domain)
             throws Exception {
         int seq = ROW_SEQ.incrementAndGet();
+        Map<String, String> allowed = checkLiterals(c, table);
         List<String> cols = new ArrayList<>();
         List<String> vals = new ArrayList<>();
         cols.add("domain");
         vals.add("'" + domain + "'");
         try (Statement s = c.createStatement();
              ResultSet rs = s.executeQuery("SELECT column_name, data_type, udt_name,"
-                     + " character_maximum_length, is_nullable, column_default"
+                     + " character_maximum_length, is_nullable, column_default, is_identity"
                      + " FROM information_schema.columns WHERE table_schema = current_schema()"
                      + " AND table_name = '" + table + "' ORDER BY ordinal_position")) {
             while (rs.next()) {
@@ -132,19 +138,50 @@ class DefaultDomainRestampChangesetTest extends PostgresTestSupport {
                     continue;
                 }
                 String override = OVERRIDES.get(table + "." + col);
-                boolean required = "NO".equals(rs.getString(5)) && rs.getString(6) == null;
+                boolean required = "NO".equals(rs.getString(5)) && rs.getString(6) == null
+                        && !"YES".equals(rs.getString(7));
                 if (override == null && !required) {
                     continue;
                 }
                 cols.add("\"" + col + "\"");
-                vals.add(override != null ? String.format(override, seq)
-                        : valueFor(rs.getString(2), rs.getString(3), rs.getObject(4), seq));
+                if (override != null) {
+                    vals.add(String.format(override, seq));
+                } else if (allowed.containsKey(col)) {
+                    vals.add("'" + allowed.get(col) + "'");
+                } else {
+                    vals.add(valueFor(rs.getString(2), rs.getString(3), rs.getObject(4), seq));
+                }
             }
         }
         try (Statement s = c.createStatement()) {
             s.executeUpdate("INSERT INTO " + table + " (" + String.join(", ", cols)
                     + ") VALUES (" + String.join(", ", vals) + ")");
         }
+    }
+
+    private static final Pattern ANY_LITERAL = Pattern.compile(
+            "\\(?\\(?\"?(\\w+)\"?\\)?(?:::[a-z ]+)?\\)? = ANY \\(\\(?ARRAY\\['([^']*)'");
+    private static final Pattern EQ_LITERAL = Pattern.compile(
+            "\\(\\(?\"?(\\w+)\"?\\)?(?:::[a-z ]+)? = '([^']*)'");
+
+    /** For each column a CHECK limits to a list of literals, the first literal. */
+    private static Map<String, String> checkLiterals(final Connection c, final String table)
+            throws Exception {
+        Map<String, String> out = new TreeMap<>();
+        try (Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT pg_get_constraintdef(oid) FROM pg_constraint"
+                     + " WHERE conrelid = '" + table + "'::regclass AND contype = 'c'")) {
+            while (rs.next()) {
+                String def = rs.getString(1);
+                for (Pattern p : List.of(ANY_LITERAL, EQ_LITERAL)) {
+                    Matcher m = p.matcher(def);
+                    while (m.find()) {
+                        out.putIfAbsent(m.group(1), m.group(2));
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     private static String valueFor(final String dataType, final String udt, final Object maxLen,
@@ -185,6 +222,7 @@ class DefaultDomainRestampChangesetTest extends PostgresTestSupport {
                 s.execute(sql);
             }
             for (String table : TABLES) {
+                BASELINE.put(url + "|" + table, domains(url, table).getOrDefault("default", 0));
                 seedRow(c, table, "default");
                 seedRow(c, table, "default");
                 seedRow(c, table, OTHER);
@@ -219,9 +257,11 @@ class DefaultDomainRestampChangesetTest extends PostgresTestSupport {
         return count(url, "SELECT count(*) FROM databasechangelog WHERE tag = '" + TAG + "'") > 0;
     }
 
+    /** Every seeded 'default' row, and every row the changelog itself seeded, is at legacyDomain. */
     private static void assertAllAt(final String url, final String legacyDomain) throws Exception {
         for (String table : TABLES) {
-            assertThat(domains(url, table)).as(table).isEqualTo(Map.of(legacyDomain, 2, OTHER, 1));
+            int expected = 2 + BASELINE.getOrDefault(url + "|" + table, 0);
+            assertThat(domains(url, table)).as(table).isEqualTo(Map.of(legacyDomain, expected, OTHER, 1));
         }
     }
 
