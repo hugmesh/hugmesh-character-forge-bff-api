@@ -23,4 +23,7 @@
     -->
 
     <include file="db/changelog/001-character-forge-character.xml"/>
+    <!-- 002: multi-brand cut-over re-stamp (hugmesh-generator#344). Inert until exactly one
+         brand is configured; see its header. -->
+    <include file="db/changelog/002-restamp-default-domain.xml"/>
 </databaseChangeLog>
