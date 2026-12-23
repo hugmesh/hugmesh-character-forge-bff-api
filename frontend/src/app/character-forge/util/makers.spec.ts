@@ -2,7 +2,6 @@ import { EXPRESSIONS } from '../models/char3d-config';
 import { FACE_GROUPS, readFaceControl, writeFaceControl } from '../models/face-controls';
 import { EXPRESSION_PRESETS, POSE_GROUPS, POSE_RANGES, editablePose, normalizePose } from './expression-pose';
 import { humanise, partLabel } from './labels';
-import { readFace, writeFace } from './face-map';
 import { opaqueBounds, renderSticker } from './sticker-canvas';
 import { crc32, safeFileName, zip } from './zip';
 
@@ -91,37 +90,6 @@ describe('stickers', () => {
     const box = opaqueBounds(data, 256, 256)!;
     expect(Math.abs(box.x - (256 - box.x - box.w))).toBeLessThan(3);
     expect(at(128, box.y + 3)).withContext('white edge').toEqual([255, 255, 255, 255]);
-  });
-
-  it('still says where the mouth is after trimming, scaling and padding', async () => {
-    const c = document.createElement('canvas');
-    c.width = 200;
-    c.height = 100;
-    const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#c02020';
-    ctx.fillRect(110, 20, 40, 60);
-    ctx.fillStyle = '#0000ff'; // the mouth
-    ctx.fillRect(120, 50, 20, 10);
-    const raw = await new Promise<Blob>(r => c.toBlob(b => r(b!), 'image/png'));
-    const noted = await writeFace(raw, { mouth: [0.6, 0.5, 0.1, 0.1], eyes: [], line: '#112233', skin: null });
-    for (const caption of ['', 'Hello']) {
-      const sticker = await renderSticker(noted, { size: 256, outline: true, caption });
-      const { mouth: [x, y, w, h] } = readFace(await sticker.arrayBuffer())!.face;
-      const { data } = await pixels(sticker);
-      const blue = (fx: number, fy: number) => {
-        const i = (Math.round(fy * 256) * 256 + Math.round(fx * 256)) * 4;
-        return data[i + 2] > 200 && data[i] < 60;
-      };
-      const pad = 3 / 256;
-      for (const [fx, fy] of [[x + pad, y + pad], [x + w - pad, y + h - pad]]) {
-        expect(blue(fx, fy)).withContext('inside the mouth').toBeTrue();
-      }
-      for (const [fx, fy] of [[x - pad, y + h / 2], [x + w + pad, y + h / 2], [x + w / 2, y - pad], [x + w / 2, y + h + pad]]) {
-        expect(blue(fx, fy)).withContext('beside the mouth').toBeFalse();
-      }
-    }
-    const unnoted = await renderSticker(raw, { size: 256, outline: true, caption: '' });
-    expect(readFace(await unnoted.arrayBuffer())).toBeNull();
   });
 
   it('draws a caption under the character, and refuses a blank picture', async () => {

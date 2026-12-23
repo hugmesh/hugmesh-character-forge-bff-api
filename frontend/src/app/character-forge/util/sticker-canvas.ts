@@ -1,5 +1,3 @@
-import { FaceBox, FaceMap, readFace, writeFace } from './face-map';
-
 /**
  * Turns a transparent PNG of a character into a finished sticker: trimmed to
  * what is drawn, centred, with an optional white die-cut edge and a caption.
@@ -17,12 +15,6 @@ export interface StickerStyle {
   caption: string;
 }
 
-interface Drawing {
-  canvas: HTMLCanvasElement;
-  /** Where a box of the source picture ended up, both as 0..1 fractions. */
-  place: (box: FaceBox) => FaceBox;
-}
-
 /** The mesh refuses a sticker over 1 MB. */
 export const STICKER_MAX_BYTES = 1024 * 1024;
 export const MAX_CAPTION = 24;
@@ -30,16 +22,11 @@ export const MAX_CAPTION = 24;
 const OUTLINE_STEPS = 32;
 
 export async function renderSticker(source: Blob, style: StickerStyle): Promise<Blob> {
-  const face = readFace(await source.arrayBuffer())?.face;
   const image = await createImageBitmap(source);
   try {
     let size = style.size;
     for (;;) {
-      const { canvas: drawn, place } = draw(image, { ...style, size });
-      // Drawing on a canvas loses the note that says where the face is.
-      const moved: FaceMap | null = face
-        ? { ...face, mouth: place(face.mouth), eyes: face.eyes.map(place) } : null;
-      const blob = await writeFace(await toPng(drawn), moved);
+      const blob = await toPng(draw(image, { ...style, size }));
       // Halving is enough: a 256 px sticker cannot reach the cap.
       if (blob.size <= STICKER_MAX_BYTES || size <= 128) {
         return blob;
@@ -72,7 +59,7 @@ export function opaqueBounds(
   return right < 0 ? null : { x: left, y: top, w: right - left + 1, h: bottom - top + 1 };
 }
 
-function draw(image: ImageBitmap, style: StickerStyle): Drawing {
+function draw(image: ImageBitmap, style: StickerStyle): HTMLCanvasElement {
   const { size } = style;
   const caption = style.caption.trim().slice(0, MAX_CAPTION);
   const edge = style.outline ? Math.round(size * 0.022) : 0;
@@ -95,10 +82,6 @@ function draw(image: ImageBitmap, style: StickerStyle): Drawing {
   const x = (size - w) / 2;
   const y = margin + (room.h - h) / 2;
 
-  const place = ([bx, by, bw, bh]: FaceBox): FaceBox => [
-    ((bx * image.width - box.x) * scale + x) / size, ((by * image.height - box.y) * scale + y) / size,
-    (bw * image.width * scale) / size, (bh * image.height * scale) / size];
-
   const figure = canvas(size, size);
   const figureCtx = context(figure);
   figureCtx.imageSmoothingQuality = 'high';
@@ -107,7 +90,7 @@ function draw(image: ImageBitmap, style: StickerStyle): Drawing {
     drawCaption(figureCtx, caption, size, size - margin - captionSpace * 0.42);
   }
   if (!edge) {
-    return { canvas: figure, place };
+    return figure;
   }
 
   // The edge is the artwork's own outline, stamped around a circle and filled
@@ -123,7 +106,7 @@ function draw(image: ImageBitmap, style: StickerStyle): Drawing {
   ctx.fillRect(0, 0, size, size);
   ctx.globalCompositeOperation = 'source-over';
   ctx.drawImage(figure, 0, 0);
-  return { canvas: out, place };
+  return out;
 }
 
 function drawCaption(ctx: CanvasRenderingContext2D, text: string, size: number, y: number): void {
