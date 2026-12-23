@@ -294,6 +294,11 @@ mapped through `/map`), save/load through this BFF (using the `HttpOnly` `bff_`
 cookie), and a randomizer. See [`frontend/README.md`](frontend/README.md) for
 frontend setup.
 
+Every picture the maker saves (portrait, sticker, avatar) carries a small `hug-face`
+PNG text chunk that says where the mouth and eyes are, so chat, calls and the games can
+move the mouth where it was drawn. `util/face-map.ts` reads and writes it, and the
+sticker maker carries it through trimming and scaling.
+
 ## Configuration
 
 The BFF is configured entirely through environment variables layered over
