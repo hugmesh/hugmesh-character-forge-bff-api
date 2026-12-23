@@ -1,8 +1,9 @@
 // VENDORED DATA — generated from the hugmesh-character-studio-ui asset
 // packs (src/assets/vn/packs/{base-anthro-v1,srd-taxonomy-v1,menagerie-v1,
 // anime-v1}/pack.json). The 3D mapping keys off the STABLE VN parameterization
-// (packId, partId, headArchetype) — never SVG geometry (DESIGN §2) — the same
-// lookup the BFF /map endpoint performs server-side. Regenerate by re-running the
+// (packId, partId, headArchetype) — never SVG geometry (DESIGN §2) — and this
+// index is the client-side mirror of the pack-manifest headArchetype lookup the
+// BFF /map endpoint performs server-side. Regenerate by re-running the
 // extraction against the studio packs when a pack revs.
 
 /** packId → slot ('head'|'body') → partId → headArchetype (only parts that

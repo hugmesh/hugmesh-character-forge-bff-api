@@ -1,9 +1,5 @@
-@use '../../../styles/maker';
-
 :host {
   display: block;
-
-  @include maker.controls;
 }
 
 .saves {

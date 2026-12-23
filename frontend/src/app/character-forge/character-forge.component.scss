@@ -1,88 +1,86 @@
 @use '../../styles/tokens' as t;
-@use '../../styles/maker';
 
 :host {
   display: block;
   padding: 1rem;
+}
 
-  @include maker.controls;
+.lede {
+  max-width: 60rem;
+  color: var(--hug-text-muted, #a8acc4);
 }
 
 .forge-header {
   display: flex;
-  align-items: end;
-  justify-content: space-between;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 0.75rem 1.5rem;
+  gap: 0.75rem;
   margin-bottom: 0.75rem;
 
-  h1 { margin: 0; }
-  .lede { margin: 0.25rem 0 0; color: maker.$muted; }
-}
+  .seed {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
 
-.surprise-row { display: flex; align-items: center; gap: 0.75rem; }
-
-.seed {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-
-  input { inline-size: 9rem; }
+    input {
+      inline-size: 9rem;
+      background: var(--hug-bg-1, #12121e);
+      color: var(--hug-text, #e8e8f0);
+      border: 1px solid var(--hug-border, #444);
+      border-radius: 4px;
+      padding: 0.35rem 0.5rem;
+    }
+  }
 }
 
 .forge {
   display: grid;
-  grid-template-columns: minmax(280px, 5fr) minmax(320px, 6fr);
-  gap: 1.25rem;
-  align-items: start;
+  grid-template-columns: minmax(280px, 1fr) minmax(300px, 1fr);
+  gap: 1rem;
+
+  @media (max-width: t.$bp-md) {
+    grid-template-columns: 1fr;
+  }
 }
 
-// The preview stays in sight while the controls scroll: a slider whose effect
-// is off screen looks broken.
-.preview {
-  position: sticky;
-  inset-block-start: 1rem;
-}
+.preview-controls {
+  margin-top: 0.75rem;
+  border: 1px solid var(--hug-border, #333);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem 0.75rem;
 
-.preview-controls { margin-top: 0.75rem; }
-.preview-controls .check { margin: 0 0 0 0.5rem; }
+  legend {
+    font-weight: 600;
+    padding: 0 0.4rem;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0.3rem 0;
+
+    span {
+      min-inline-size: 6.5rem;
+    }
+
+    select {
+      flex: 1;
+      background: var(--hug-bg-1, #12121e);
+      color: var(--hug-text, #e8e8f0);
+      border: 1px solid var(--hug-border, #444);
+      border-radius: 4px;
+      padding: 0.35rem 0.5rem;
+    }
+
+    input[type='range'] {
+      flex: 1;
+    }
+  }
+}
 
 .controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
-}
-
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  outline: none;
-
-  .tab[aria-selected='true'] {
-    background: #6a4cf0;
-    border-color: #6a4cf0;
-    color: #fff;
-    font-weight: 600;
-  }
-}
-
-[role='tabpanel'][hidden] { display: none; }
-
-.platform-results { padding-inline-start: 1.1rem; }
-
-@media (max-width: t.$bp-md) {
-  // Only the picture sticks on a small screen. The whole preview column is
-  // taller than a phone and would cover the controls it belongs to.
-  .preview, .forge { display: contents; }
-
-  snap-engine-canvas {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 2;
-    inline-size: min(100%, 42vh);
-    margin-inline: auto;
-  }
-
-  .controls { margin-block-start: 1rem; }
+  align-content: start;
 }

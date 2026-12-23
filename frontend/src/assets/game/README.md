@@ -17,7 +17,7 @@ index.png / index.icon.png / index.apple-touch-icon.png
 
 Until these exist the forge page's `EngineBridgeService.probe()` finds no
 `index.js` and the UI shows the honest "engine bundle not present" panel —
-the parameter editor and save/load work without the engine.
+the parameter editor, VN import and save/load work without the engine.
 
 Threads are OFF (single-threaded export, DESIGN §0), so no COOP/COEP headers
 are required; `nginx.conf` already serves `.wasm` as `application/wasm` and

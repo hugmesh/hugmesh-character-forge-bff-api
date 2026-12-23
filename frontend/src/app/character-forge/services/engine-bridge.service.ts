@@ -1,6 +1,5 @@
 import { Injectable, NgZone, signal } from '@angular/core';
 import { EXPRESSIONS, ForgeExpression } from '../models/char3d-config';
-import { ExpressionPose } from '../util/expression-pose';
 import { resolveAssetsBase } from './assets-base';
 
 /**
@@ -33,22 +32,6 @@ export interface CharForgeBridge {
   importModel?(base64: string, fileName: string): string;
   /** The engine's view of the vendored catalogue, as JSON. */
   listPacks?(): string;
-  /** Pose the face with an ad-hoc expression (see util/expression-pose.ts). */
-  setExpressionPose?(json: string): void;
-  /** Frame the whole character or the face. The face view stops the turntable. */
-  setView?(view: string): void;
-  /** Render one sticker frame; the PNG comes back through onSticker. */
-  requestSticker?(json: string): void;
-  /**
-   * Mirrors of the engine's last answers. Godot DISCARDS whatever a callback
-   * made with JavaScriptBridge.create_callback returns, so `snapshot()` and
-   * `listPacks()` always hand JavaScript `null`; these properties are where the
-   * answer really is.
-   */
-  lastSnapshot?: string;
-  lastPacks?: string;
-  /** Assigned by the page; `{id, png}` for each requested sticker. */
-  onSticker?: (json: string) => void;
   /** Assigned by the page; the engine calls it with the updated config JSON. */
   onConfigChanged?: (json: string) => void;
   /** Assigned by the page; the mount report after setPack. */
@@ -140,24 +123,7 @@ export type ForgeBridgeMessage =
   | { v: 1; t: 'setPack'; key: string }
   | { v: 1; t: 'setRig'; json: string }
   | { v: 1; t: 'autoAdjustRig' }
-  | { v: 1; t: 'setAutoRotate'; on: boolean }
-  | { v: 1; t: 'setExpressionPose'; json: string }
-  | { v: 1; t: 'setView'; view: ForgeView };
-
-/** What the preview camera frames. */
-export type ForgeView = 'body' | 'face';
-/** How much of the character a sticker shows. */
-export type StickerFraming = 'face' | 'bust' | 'body';
-
-export interface StickerRequest {
-  /** One of the ten named expressions; ignored when `pose` is given. */
-  expression?: ForgeExpression;
-  /** A custom expression. */
-  pose?: ExpressionPose;
-  framing: StickerFraming;
-  /** Square side in pixels. */
-  size: number;
-}
+  | { v: 1; t: 'setAutoRotate'; on: boolean };
 
 /**
  * Where the Godot web export is baked, as an ABSOLUTE URL anchored on THIS
@@ -183,14 +149,8 @@ export type EngineStatus = 'unknown' | 'absent' | 'loading' | 'running' | 'error
 /** How long to wait for the game to register window.CharForge after boot. */
 const BRIDGE_POLL_INTERVAL_MS = 250;
 const BRIDGE_POLL_TIMEOUT_MS = 60_000;
-/**
- * How long an importModel may take before the UI stops waiting on it. A small
- * VRM took over 25 s to parse and compile on a software-rendered browser, so 30 s
- * reported failures for files that then loaded.
- */
-const IMPORT_TIMEOUT_MS = 120_000;
-/** How long one sticker may take. The engine renders them one after another. */
-const STICKER_TIMEOUT_MS = 60_000;
+/** How long an importModel may take before the UI stops waiting on it. */
+const IMPORT_TIMEOUT_MS = 30_000;
 /** Drawing-buffer ceiling per side — see {@link EngineBridgeService.sizeCanvas}. */
 const MAX_BUFFER_PX = 2048;
 /** Buffer side used when the canvas is measured before layout (box still 0). */
@@ -256,8 +216,6 @@ export class EngineBridgeService {
   private resizeObserver: ResizeObserver | null = null;
   private importResolve: ((report: PackMountReport) => void) | null = null;
   private packResolve: ((report: PackMountReport) => void) | null = null;
-  private stickerSeq = 0;
-  private readonly stickerWaiters = new Map<string, (png: string) => void>();
 
   constructor(private readonly zone: NgZone) {}
 
@@ -389,15 +347,6 @@ export class EngineBridgeService {
         }
       });
     };
-    bridge.onSticker = (json: string) => {
-      this.zone.run(() => {
-        const answer = safeJson(json);
-        const id = String(answer?.['id'] ?? '');
-        const waiter = this.stickerWaiters.get(id);
-        this.stickerWaiters.delete(id);
-        waiter?.(String(answer?.['png'] ?? ''));
-      });
-    };
     const pending = this.queue.splice(0, this.queue.length);
     for (const msg of pending) {
       this.dispatch(msg);
@@ -446,44 +395,6 @@ export class EngineBridgeService {
 
   setAutoRotate(on: boolean): void {
     this.send({ v: 1, t: 'setAutoRotate', on: !!on });
-  }
-
-  /** Preview a custom expression. The engine clamps every value again. */
-  setExpressionPose(pose: ExpressionPose): void {
-    this.send({ v: 1, t: 'setExpressionPose', json: JSON.stringify(pose) });
-  }
-
-  /** Point the preview camera at the whole character or at the face. */
-  setView(view: ForgeView): void {
-    this.send({ v: 1, t: 'setView', view });
-  }
-
-  /**
-   * Render one expression as a transparent PNG (base64), without disturbing the
-   * expression on stage. Rejects without a live bridge, on an empty frame and on
-   * a time limit, so a caller never mistakes a missing picture for a sticker.
-   */
-  async requestSticker(request: StickerRequest): Promise<string> {
-    const bridge = this.bridge;
-    if (!bridge || typeof bridge.requestSticker !== 'function') {
-      throw new Error('the 3D engine is not running');
-    }
-    const id = `s${++this.stickerSeq}`;
-    return new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.stickerWaiters.delete(id);
-        reject(new Error('the engine did not answer in time'));
-      }, STICKER_TIMEOUT_MS);
-      this.stickerWaiters.set(id, png => {
-        clearTimeout(timer);
-        if (png) {
-          resolve(png);
-        } else {
-          reject(new Error('the engine returned an empty picture'));
-        }
-      });
-      bridge.requestSticker!(JSON.stringify({ id, ...request }));
-    });
   }
 
   /** In-engine seeded randomize (same seed as the local mirror for parity). */
@@ -570,7 +481,7 @@ export class EngineBridgeService {
     if (!bridge || typeof bridge.listPacks !== 'function') {
       return null;
     }
-    return safeJson(bridge.listPacks() ?? bridge.lastPacks);
+    return safeJson(bridge.listPacks());
   }
 
   /**
@@ -582,10 +493,7 @@ export class EngineBridgeService {
     if (!this.bridge) {
       throw new Error('engine bridge not ready');
     }
-    // The return value is always null from the real engine (see lastSnapshot).
-    // Clear the mirror first, so a failed capture cannot return the last one.
-    this.bridge.lastSnapshot = '';
-    return this.bridge.snapshot(width, height) || this.bridge.lastSnapshot || '';
+    return this.bridge.snapshot(width, height);
   }
 
   private send(msg: ForgeBridgeMessage): void {
@@ -625,12 +533,6 @@ export class EngineBridgeService {
         break;
       case 'setAutoRotate':
         bridge.setAutoRotate?.(msg.on);
-        break;
-      case 'setExpressionPose':
-        bridge.setExpressionPose?.(msg.json);
-        break;
-      case 'setView':
-        bridge.setView?.(msg.view);
         break;
     }
   }

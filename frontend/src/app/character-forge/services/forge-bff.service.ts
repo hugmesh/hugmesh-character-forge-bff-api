@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { SessionService } from './session.service';
 import { Char3dConfig } from '../models/char3d-config';
+import { VnCharacter } from '../models/vn-character';
 
 /**
  * One saved forge character as the BFF returns it (§3 wire shape). The owner
@@ -132,5 +133,22 @@ export class ForgeBffService {
       throw new Error(`lookup ${res.status}`);
     }
     return (await res.json()) as ForgeLookupResult;
+  }
+
+  /**
+   * `POST /map` — VnCharacter JSON in → Char3DConfig out (the server-side pure
+   * mapping function; util/map-vn.ts is its client mirror for offline preview).
+   */
+  async map(vn: VnCharacter): Promise<Char3dConfig> {
+    const res = await fetch(`${this.base}/map`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: this.session.credentials,
+      body: JSON.stringify(vn),
+    });
+    if (!res.ok) {
+      throw new Error(`map ${res.status}`);
+    }
+    return (await res.json()) as Char3dConfig;
   }
 }

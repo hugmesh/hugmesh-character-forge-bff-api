@@ -76,41 +76,6 @@ describe('CharacterForgeComponent (forge studio page)', () => {
     expect(el.querySelector('[data-testid="cf-saves"]')).not.toBeNull();
   });
 
-  it('opens on the face, and frames the preview for the tab that is open', () => {
-    const fixture = TestBed.createComponent(CharacterForgeComponent);
-    fixture.detectChanges();
-    const el: HTMLElement = fixture.nativeElement;
-    const views = () => TestBed.inject(EngineBridgeService).pendingMessages()
-      .filter(m => m.t === 'setView').map(m => (m as { view: string }).view);
-    const shown = () => Array.from(el.querySelectorAll<HTMLElement>('[role="tabpanel"]'))
-      .filter(p => !p.hidden).map(p => p.id);
-    expect(shown()).toEqual(['cf-panel-face']);
-    el.querySelector<HTMLButtonElement>('[data-testid="cf-tab-body"]')!.click();
-    fixture.detectChanges();
-    expect(shown()).toEqual(['cf-panel-body']);
-    expect(views()).toEqual(['face', 'body']);
-    // Every tab points at a panel that exists, hidden or not.
-    for (const tab of Array.from(el.querySelectorAll('[role="tab"][aria-controls]'))) {
-      expect(el.querySelector('#' + tab.getAttribute('aria-controls'))).not.toBeNull();
-    }
-  });
-
-  it('moves between tabs with the arrow keys and wraps around', () => {
-    const fixture = TestBed.createComponent(CharacterForgeComponent);
-    fixture.detectChanges();
-    const list = (fixture.nativeElement as HTMLElement).querySelector('[aria-label="Character maker"]')!;
-    list.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
-    expect(fixture.componentInstance.tab()).toBe('save');
-    list.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
-    expect(fixture.componentInstance.tab()).toBe('face');
-  });
-
-  it('has no VN importer', () => {
-    const fixture = TestBed.createComponent(CharacterForgeComponent);
-    fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('snap-import-vn')).toBeNull();
-  });
-
   it('randomize() forges the exact config the seed dictates (shareable seeds)', () => {
     const fixture = TestBed.createComponent(CharacterForgeComponent);
     const cmp = fixture.componentInstance;

@@ -1,17 +1,13 @@
-import { TitleCasePipe } from '@angular/common';
 import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { EngineCanvasComponent } from './panels/engine-canvas.component';
 import { ConfigEditorComponent } from './panels/config-editor.component';
 import { CreditsComponent } from './panels/credits.component';
-import { ExpressionMakerComponent } from './panels/expression-maker.component';
+import { ImportVnComponent } from './panels/import-vn.component';
 import { PackSelectorComponent } from './panels/pack-selector.component';
 import { SavePanelComponent } from './panels/save-panel.component';
-import { StickerMakerComponent } from './panels/sticker-maker.component';
 import { ForgeStateService } from './services/forge-state.service';
-import { EngineBridgeService, ForgeView } from './services/engine-bridge.service';
-import { ExpressionLibraryService } from './services/expression-library.service';
+import { EngineBridgeService } from './services/engine-bridge.service';
 import { EXPRESSIONS } from './models/char3d-config';
-import { base64ToPng, isPng } from './util/png';
 import { randomChar3dConfig } from './util/random-config';
 import { AvatarFanoutService, PlatformResult } from './services/avatar-fanout.service';
 
@@ -23,25 +19,10 @@ import { AvatarFanoutService, PlatformResult } from './services/avatar-fanout.se
  */
 export const SET_CONFIG_DEBOUNCE_MS = 80;
 
-export type ForgeTab =
-  'face' | 'body' | 'parts' | 'colours' | 'expressions' | 'stickers' | 'models' | 'save';
-
-/** The tabs, and what the preview should frame while each is open. */
-export const FORGE_TABS: readonly { id: ForgeTab; label: string; view: ForgeView }[] = [
-  { id: 'face', label: 'Face', view: 'face' },
-  { id: 'body', label: 'Body', view: 'body' },
-  { id: 'parts', label: 'Parts', view: 'body' },
-  { id: 'colours', label: 'Colours', view: 'body' },
-  { id: 'expressions', label: 'Expressions', view: 'face' },
-  { id: 'stickers', label: 'Stickers', view: 'face' },
-  { id: 'models', label: 'Models', view: 'body' },
-  { id: 'save', label: 'Save', view: 'body' },
-];
-
 /**
  * The forge studio page (route '' of the character-forge remote): the Godot
- * turntable canvas beside tabs for the body, the face, parts, colours,
- * expressions, stickers and ready-made models, the seeded randomizer, and save/load via the character-forge BFF. The page
+ * turntable canvas beside the Char3DConfig parameter editor, import-from-VN,
+ * the seeded randomizer, and save/load via the character-forge BFF. The page
  * and the engine stay in sync both ways over the CharForge bridge — editor
  * edits push `setConfig`, in-engine edits come back via `configChanged` (the
  * echo guard below keeps that from ping-ponging).
@@ -53,12 +34,10 @@ export const FORGE_TABS: readonly { id: ForgeTab; label: string; view: ForgeView
   selector: 'snap-character-forge',
   standalone: true,
   imports: [
-    TitleCasePipe,
     EngineCanvasComponent,
     PackSelectorComponent,
     ConfigEditorComponent,
-    ExpressionMakerComponent,
-    StickerMakerComponent,
+    ImportVnComponent,
     SavePanelComponent,
     CreditsComponent,
   ],
@@ -72,13 +51,7 @@ export class CharacterForgeComponent {
   protected readonly state = inject(ForgeStateService);
   protected readonly engine = inject(EngineBridgeService);
 
-  protected readonly library = inject(ExpressionLibraryService);
   readonly expressions = EXPRESSIONS;
-  readonly tabs = FORGE_TABS;
-  readonly tab = signal<ForgeTab>('face');
-  readonly view = signal<ForgeView>('face');
-  /** Handed to the sticker maker, so a sheet never misses the last edit. */
-  readonly flush = (): void => this.flushConfig();
   /** The randomizer seed — editable so a shared seed reproduces a character. */
   readonly seed = signal<number>(Math.floor(Math.random() * 0xffffffff));
   readonly status = signal('');
@@ -127,7 +100,6 @@ export class CharacterForgeComponent {
     // effect cleanup Angular runs first, the other is a no-op (flushConfig
     // clears the timer itself; cancelPush leaves the pending JSON alone).
     inject(DestroyRef).onDestroy(() => this.flushConfig());
-    this.engine.setView(this.view());
     // Engine → editor: in-engine edits replace the live config (normalized).
     // The echo guard pins the NORMALIZED form, so the effect above skips the
     // push-back regardless of the engine's JSON key order.
@@ -139,35 +111,6 @@ export class CharacterForgeComponent {
       }
       this.lastEngineJson = this.state.definitionJson();
     });
-  }
-
-  openTab(id: ForgeTab): void {
-    this.tab.set(id);
-    this.setView(FORGE_TABS.find(t => t.id === id)!.view);
-  }
-
-  /** Arrow keys, Home and End move between tabs (the ARIA tabs pattern). */
-  onTabKey(ev: KeyboardEvent): void {
-    const at = FORGE_TABS.findIndex(t => t.id === this.tab());
-    const last = FORGE_TABS.length - 1;
-    const to = ({
-      ArrowRight: at === last ? 0 : at + 1,
-      ArrowLeft: at === 0 ? last : at - 1,
-      Home: 0,
-      End: last,
-    } as Record<string, number>)[ev.key];
-    if (to === undefined) {
-      return;
-    }
-    ev.preventDefault();
-    const next = FORGE_TABS[to].id;
-    this.openTab(next);
-    (ev.currentTarget as HTMLElement).querySelector<HTMLElement>(`#cf-tab-${next}`)?.focus();
-  }
-
-  setView(view: ForgeView): void {
-    this.view.set(view);
-    this.engine.setView(view);
   }
 
   /** Turntable spin is a preview control — it left the canvas with the rest. */
@@ -221,12 +164,7 @@ export class CharacterForgeComponent {
   }
 
   onExpression(ev: Event): void {
-    const value = (ev.target as HTMLSelectElement).value;
-    if (value.startsWith('custom:')) {
-      this.library.showCustom(value.slice('custom:'.length));
-    } else if (value) {
-      this.library.showNamed(value);
-    }
+    this.engine.setExpression((ev.target as HTMLSelectElement).value);
   }
 
   onOpenness(ev: Event): void {
@@ -288,10 +226,6 @@ export class CharacterForgeComponent {
     try {
       this.flushConfig();   // same staleness window as useEverywhere()
       const base64 = await this.engine.snapshot(512, 512);
-      if (!(await isPng(base64ToPng(base64)))) {
-        this.status.set('The preview has not drawn a picture yet. Try again in a moment.');
-        return;
-      }
       const a = document.createElement('a');
       a.href = `data:image/png;base64,${base64}`;
       a.download = `${this.state.config().name || 'character'}.png`;
@@ -301,4 +235,27 @@ export class CharacterForgeComponent {
       this.status.set(`Snapshot failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
+}
+
+/** base64 -> PNG Blob, without a data: fetch (see the CSP note at the call site). */
+function base64ToPng(base64: string | null | undefined): Blob {
+  if (!base64) {
+    return new Blob([], { type: 'image/png' });   // caller's isPng() rejects it
+  }
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: 'image/png' });
+}
+
+/** True when the blob really starts with the 8-byte PNG signature. */
+async function isPng(blob: Blob): Promise<boolean> {
+  if (blob.size < 8) {
+    return false;
+  }
+  const head = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  return sig.every((b, i) => head[i] === b);
 }

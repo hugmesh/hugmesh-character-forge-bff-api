@@ -9,13 +9,12 @@ Spring BFF lives at the repo root. The Godot maker moved to hugmesh-games
 
 ## What it does
 
-- **Forge studio page** — a preview that stays in view beside tabs (Face, Body,
-  Parts, Colours, Expressions, Stickers, Models, Save). It embeds the Godot 3D character maker (web export,
+- **Forge studio page** — embeds the Godot 3D character maker (web export,
   Engine JS API, same-origin `src/assets/game/`, threads OFF). The committed
   export (`index.js`, `index.pck`, `index.wasm`, two audio worklets) lives there.
   Without it the page still boots and shows an honest "engine bundle not
   present" panel (`assets/game/README.md`).
-- **Character selector (Models tab)** — one tab per style lane (Anime / JRPG / Kemono-Furry /
+- **Character selector** — one tab per style lane (Anime / JRPG / Kemono-Furry /
   Monsters / Import) over the GENERATED catalogue
   (`models/pack-catalog.generated.ts`, emitted by
   `tools/asset-pipeline/build-lanes.mjs` from the same lanes file the engine
@@ -44,10 +43,7 @@ Spring BFF lives at the repo root. The Godot maker moved to hugmesh-games
   seven part slots (real VN part ids), the seven material regions, style. Every
   edit goes through the client-side mirror of the BFF's validation
   (`models/char3d-config.ts` — clamps, hex regex, enum checks, 16KB cap).
-- **Facial features** — named sliders for eyes, brows, mouth and ears
-  (`models/face-controls.ts`). They write the same optional `rig` as below, so a
-  face saves with the character.
-- **Fine-tune** — the optional `rig` of Char3DConfig v1: joint picker, six
+- **Rigging panel** — the optional `rig` of Char3DConfig v1: joint picker, six
   sliders (offset and scale on three axes), Auto-adjust (the engine fits eyes,
   brows, jaw and ears to the head it built) and reset. Beside it, a turntable
   spin control.
@@ -56,16 +52,9 @@ Spring BFF lives at the repo root. The Godot maker moved to hugmesh-games
   colour the maker will render, including the 0.45 innerMuzzle lightening
   mirrored from `palette.gd`. "Derive" un-pins the region and hands it back to the
   maker's derivation, which is what an ABSENT key means on the wire.
-- **Expressions** — the ten named ones, and a maker for your own: start from one,
-  move sliders for eyes, lids, brows, mouth and head, and name it
-  (`panels/expression-maker`). Custom expressions stay in this browser
-  (`hug.forge.expressions.v1`, up to 24): the saved character's contract knows
-  only the ten names. `util/expression-pose.ts` is the twin of the engine's
-  `POSE_RANGES` and `EXPRESSION_PRESETS`.
-- **Stickers** — one per expression, custom ones included, as transparent PNGs
-  with an optional white edge and caption (`panels/sticker-maker`). Download one,
-  download all as a zip, or save them through `POST /bff/user/character/stickers`.
-  A custom one is filed under the named expression it started from.
+- **Import from VN** — paste (or pick up from localStorage) a character-studio
+  `VnCharacter` JSON; map it client-side (`util/map-vn.ts` mirror) or through the
+  authoritative BFF `POST /bff/character-forge/map`.
 - **Save/load/list/active** — a thin typed fetch client
   (`services/forge-bff.service.ts`) for the `/bff/character-forge` API,
   authenticated by the HttpOnly `bff_` cookie only (no browser bearer; a 401
@@ -80,13 +69,10 @@ singleton the Godot game registers on `window` (DESIGN §4): in —
 `setConfig(json)`, `setExpression(label)`, `setOpenness(float)`,
 `randomize(seed)`, `snapshot(w,h) → base64 PNG`, `setRig(json)`,
 `autoAdjustRig()`, `setAutoRotate(bool)`, `setPack(key)`,
-`importModel(base64, fileName)`, `listPacks()`, `setExpressionPose(json)`,
-`setView("body" | "face")`, `requestSticker(json)`; out — the page assigns
-`CharForge.onConfigChanged(json)`, `onPackChanged(json)`,
-`onImportResult(json)` and `onSticker(json)`. Godot discards what a callback
-returns, so `snapshot()` and `listPacks()` hand back `null` and the service reads
-`CharForge.lastSnapshot` and `lastPacks` instead. Calls made before the game boots are queued as versioned
-`{v:1, t:...}` envelopes (every call except `importModel` and the ones that need an answer) and flushed FIFO on
+`importModel(base64, fileName)`, `listPacks()`; out — the page assigns
+`CharForge.onConfigChanged(json)`, `onPackChanged(json)` and
+`onImportResult(json)`. Calls made before the game boots are queued as versioned
+`{v:1, t:...}` envelopes (every call except `importModel`) and flushed FIFO on
 registration.
 
 `importModel` is the only call that carries bytes. A chunked encoder turns them
@@ -111,13 +97,14 @@ export is single-threaded, and the gateway owns those headers.
 
 ## Vendored models
 
+`src/app/character-forge/models/vn-character.ts` + `vn-manifest.ts` were vendored
+byte for byte from hugmesh-character-studio-ui (provenance headers in-file;
+native-federation forbids cross-remote runtime imports). Both now lag upstream: as
+of 2026-10-07 the studio's copies add slot-transform types (`vn-character.ts`) and
+`viseme`/`visemeOf` fields (`vn-manifest.ts`) that these lack.
 `part-archetypes.ts` is generated data extracted from the studio's packs
-(partId → headArchetype + per-slot part ids). It powers the part pickers and the
-randomizer.
-
-`util/sticker-canvas.ts`, `util/zip.ts`, `services/sticker-pack.service.ts` and
-`src/styles/_maker.scss` have twins in hugmesh-character-studio-ui (federation
-forbids cross-remote imports). Change both.
+(partId → headArchetype + per-slot part ids). It powers the client-side map
+mirror and the randomizer.
 
 `models/pack-catalog.generated.ts` is GENERATED — do not edit it. It is written
 by `node tools/asset-pipeline/build-lanes.mjs` together with the engine's
