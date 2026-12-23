@@ -1,54 +1,70 @@
 <section class="character-forge" aria-labelledby="cf-title">
-  <h1 id="cf-title">Character Forge</h1>
-  <p class="lede">
-    Forge a 3D character from the same parameters as your VN character —
-    families, parts and colours map one-to-one. Import a VN character, tune the
-    parameters, and save it for the 3D chat rooms.
-  </p>
+  <header class="forge-header" data-testid="cf-header">
+    <div class="intro">
+      <h1 id="cf-title">Character Forge</h1>
+      <p class="lede">Build a 3D character, give it expressions, and make stickers of it.</p>
+    </div>
+    <div class="surprise-row">
+      <button
+        type="button"
+        class="primary"
+        data-testid="cf-surprise"
+        aria-label="Surprise me — forge a random character from the seed"
+        (click)="randomize()"
+      >Surprise me</button>
+      <label class="seed">
+        <span>Seed</span>
+        <input
+          type="number"
+          min="0"
+          data-testid="cf-seed"
+          [value]="seed()"
+          (input)="onSeed($event)"
+          aria-label="Randomizer seed"
+        />
+      </label>
+    </div>
+  </header>
 
   <p class="status" role="status" aria-live="polite" data-testid="cf-status">{{ status() }}</p>
-
-  <div class="forge-header" data-testid="cf-header">
-    <label class="seed">
-      <span>Seed</span>
-      <input
-        type="number"
-        min="0"
-        data-testid="cf-seed"
-        [value]="seed()"
-        (input)="onSeed($event)"
-        aria-label="Randomizer seed"
-      />
-    </label>
-    <button
-      type="button"
-      class="surprise"
-      data-testid="cf-surprise"
-      aria-label="Surprise me — forge a random character from the seed"
-      (click)="randomize()"
-    >Surprise me</button>
-  </div>
 
   <div class="forge" data-testid="cf-forge">
     <div class="preview">
       <snap-engine-canvas />
-      <fieldset class="preview-controls">
-        <legend>Preview</legend>
+      <div class="preview-controls" role="group" aria-label="Preview">
+        <div class="chips">
+          <button type="button" class="chip" data-testid="cf-view-face"
+                  [attr.aria-pressed]="view() === 'face'" (click)="setView('face')">Face</button>
+          <button type="button" class="chip" data-testid="cf-view-body"
+                  [attr.aria-pressed]="view() === 'body'" (click)="setView('body')">Whole body</button>
+          @if (view() === 'body') {
+            <label class="check">
+              <input type="checkbox" data-testid="cf-autorotate" [checked]="autoRotate()"
+                     (change)="onAutoRotate($event)" aria-label="Spin the turntable" />
+              Spin
+            </label>
+          }
+        </div>
         <label class="row">
-          <span>Expression</span>
+          <span class="name">Expression</span>
           <select data-testid="cf-expression" (change)="onExpression($event)" aria-label="Preview expression">
+            @if (library.selectValue() === '') {
+              <option value="" selected>Unsaved</option>
+            }
             @for (e of expressions; track e) {
-              <option [value]="e">{{ e }}</option>
+              <option [value]="e" [selected]="e === library.selectValue()">{{ e | titlecase }}</option>
+            }
+            @if (library.custom().length) {
+              <optgroup label="Yours">
+                @for (c of library.custom(); track c.id) {
+                  <option [value]="'custom:' + c.id" [selected]="'custom:' + c.id === library.selectValue()">{{ c.name }}</option>
+                }
+              </optgroup>
             }
           </select>
         </label>
         <label class="row">
-          <span>Spin</span>
-          <input type="checkbox" data-testid="cf-autorotate" [checked]="autoRotate()"
-                 (change)="onAutoRotate($event)" aria-label="Spin the turntable" />
-        </label>
-        <label class="row">
-          <span>Mouth</span>
+          <span class="name">Talk</span>
           <input
             type="range" min="0" max="1" step="0.05" value="0"
             data-testid="cf-openness"
@@ -56,25 +72,24 @@
             aria-label="Mouth openness"
           />
         </label>
-        <button
-          type="button"
-          data-testid="cf-snapshot"
-          [attr.aria-disabled]="engine.ready() ? null : 'true'"
-          aria-describedby="cf-snapshot-help"
-          (click)="snapshot()"
-        >Snapshot PNG</button>
-        <button
-          type="button"
-          data-testid="cf-use-everywhere"
-          [attr.aria-disabled]="engine.ready() ? null : 'true'"
-          aria-describedby="cf-snapshot-help"
-          (click)="useEverywhere()"
-        >Use as my avatar everywhere</button>
+        <div class="actions">
+          <button
+            type="button"
+            data-testid="cf-snapshot"
+            [attr.aria-disabled]="engine.ready() ? null : 'true'"
+            aria-describedby="cf-snapshot-help"
+            (click)="snapshot()"
+          >Download picture</button>
+          <button
+            type="button"
+            data-testid="cf-use-everywhere"
+            [attr.aria-disabled]="engine.ready() ? null : 'true'"
+            aria-describedby="cf-snapshot-help"
+            (click)="useEverywhere()"
+          >Use as my avatar everywhere</button>
+        </div>
         @if (!engine.ready()) {
-          <span id="cf-snapshot-help" class="hint">
-            Snapshots need the 3D engine — unavailable until the engine bundle
-            loads.
-          </span>
+          <p id="cf-snapshot-help" class="hint">Pictures need the 3D preview, which is not running yet.</p>
         }
         <!-- Per-platform outcomes. "Skipped" states a ROLE fact, not an error:
              an account without ROLE_MATRIX/ROLE_MASTODON has no avatar to set
@@ -90,13 +105,45 @@
             }
           </ul>
         }
-      </fieldset>
+      </div>
     </div>
+
     <div class="controls">
-      <snap-pack-selector />
-      <snap-config-editor />
-      <snap-import-vn />
-      <snap-save-panel />
+      <snap-config-editor section="character" />
+      <div class="tabs" role="tablist" aria-label="Character maker" tabindex="-1" (keydown)="onTabKey($event)">
+        @for (t of tabs; track t.id) {
+          <button type="button" role="tab" class="tab" [id]="'cf-tab-' + t.id"
+                  [attr.data-testid]="'cf-tab-' + t.id" [attr.aria-selected]="tab() === t.id"
+                  [attr.aria-controls]="'cf-panel-' + t.id" [attr.tabindex]="tab() === t.id ? 0 : -1"
+                  (click)="openTab(t.id)">{{ t.label }}</button>
+        }
+      </div>
+      <!-- Every panel stays mounted: a half-made expression, a sticker sheet or
+           a loaded model must survive a look at another tab. -->
+      <div role="tabpanel" id="cf-panel-face" aria-labelledby="cf-tab-face" [hidden]="tab() !== 'face'">
+        <snap-config-editor section="face" />
+      </div>
+      <div role="tabpanel" id="cf-panel-body" aria-labelledby="cf-tab-body" [hidden]="tab() !== 'body'">
+        <snap-config-editor section="body" />
+      </div>
+      <div role="tabpanel" id="cf-panel-parts" aria-labelledby="cf-tab-parts" [hidden]="tab() !== 'parts'">
+        <snap-config-editor section="parts" />
+      </div>
+      <div role="tabpanel" id="cf-panel-colours" aria-labelledby="cf-tab-colours" [hidden]="tab() !== 'colours'">
+        <snap-config-editor section="colours" />
+      </div>
+      <div role="tabpanel" id="cf-panel-expressions" aria-labelledby="cf-tab-expressions" [hidden]="tab() !== 'expressions'">
+        <snap-expression-maker />
+      </div>
+      <div role="tabpanel" id="cf-panel-stickers" aria-labelledby="cf-tab-stickers" [hidden]="tab() !== 'stickers'">
+        <snap-sticker-maker [beforeCapture]="flush" />
+      </div>
+      <div role="tabpanel" id="cf-panel-models" aria-labelledby="cf-tab-models" [hidden]="tab() !== 'models'">
+        <snap-pack-selector />
+      </div>
+      <div role="tabpanel" id="cf-panel-save" aria-labelledby="cf-tab-save" [hidden]="tab() !== 'save'">
+        <snap-save-panel />
+      </div>
     </div>
   </div>
 
