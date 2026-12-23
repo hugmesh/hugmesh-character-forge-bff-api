@@ -6,7 +6,6 @@ import {
   HEAD_FAMILIES,
   MATERIAL_REGIONS,
   PART_SLOTS,
-  PROPS,
   normalizeChar3dConfig,
 } from '../models/char3d-config';
 import { PART_SLOT_IDS } from '../models/part-archetypes';
@@ -31,8 +30,6 @@ export const CURATED_COLORS: readonly string[] = [
 
 /** Chance an optional part slot gets a part at all (studio randomizer twin). */
 const OPTIONAL_PART_PROBABILITY = 0.6;
-/** The same for each extra under Moves. */
-const OPTIONAL_LIFE_PROBABILITY = 0.3;
 
 /**
  * mulberry32 — tiny deterministic PRNG. Same 32-bit seed ⇒ same sequence, so a
@@ -91,7 +88,7 @@ export function randomChar3dConfig(seed: number): Char3dConfig {
     materials[region] = pickFrom(CURATED_COLORS, rng);
   }
 
-  const character = {
+  return normalizeChar3dConfig({
     schemaVersion: 1,
     name: `Forged #${seed >>> 0}`,
     body: {
@@ -119,13 +116,5 @@ export function randomChar3dConfig(seed: number): Char3dConfig {
     parts,
     materials,
     style: family === 'humanoid' ? 'anime' : pickFrom(FORGE_STYLES, rng),
-  };
-  // Drawn last, so that a seed still gives the character it always did.
-  const life = {
-    hop: rng() < OPTIONAL_LIFE_PROBABILITY,
-    hearts: rng() < OPTIONAL_LIFE_PROBABILITY,
-    sparkles: rng() < OPTIONAL_LIFE_PROBABILITY,
-    holding: rng() < OPTIONAL_LIFE_PROBABILITY ? pickFrom(PROPS, rng) : null,
-  };
-  return normalizeChar3dConfig({ ...character, life });
+  });
 }

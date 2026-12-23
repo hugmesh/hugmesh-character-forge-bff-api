@@ -23,8 +23,6 @@ export interface CharForgeBridge {
   autoAdjustRig?(): void;
   /** Turntable spin — a preview control, so it lives in the host like every other. */
   setAutoRotate?(on: boolean): void;
-  /** Let the character move, or hold it at rest. */
-  setMoving?(on: boolean): void;
   /** Mount a catalogue entry by key; '' returns to the procedural avatar. */
   setPack?(key: string): void;
   /**
@@ -143,7 +141,6 @@ export type ForgeBridgeMessage =
   | { v: 1; t: 'setRig'; json: string }
   | { v: 1; t: 'autoAdjustRig' }
   | { v: 1; t: 'setAutoRotate'; on: boolean }
-  | { v: 1; t: 'setMoving'; on: boolean }
   | { v: 1; t: 'setExpressionPose'; json: string }
   | { v: 1; t: 'setView'; view: ForgeView };
 
@@ -160,8 +157,6 @@ export interface StickerRequest {
   framing: StickerFraming;
   /** Square side in pixels. */
   size: number;
-  /** Seconds into the character's movement; leave out for the character at rest. */
-  at?: number;
 }
 
 /**
@@ -196,8 +191,6 @@ const BRIDGE_POLL_TIMEOUT_MS = 60_000;
 const IMPORT_TIMEOUT_MS = 120_000;
 /** How long one sticker may take. The engine renders them one after another. */
 const STICKER_TIMEOUT_MS = 60_000;
-/** Long enough for the engine to draw a few frames. */
-const SETTLE_MS = 120;
 /** Drawing-buffer ceiling per side — see {@link EngineBridgeService.sizeCanvas}. */
 const MAX_BUFFER_PX = 2048;
 /** Buffer side used when the canvas is measured before layout (box still 0). */
@@ -264,7 +257,6 @@ export class EngineBridgeService {
   private importResolve: ((report: PackMountReport) => void) | null = null;
   private packResolve: ((report: PackMountReport) => void) | null = null;
   private stickerSeq = 0;
-  private moving = true;
   private readonly stickerWaiters = new Map<string, (png: string) => void>();
 
   constructor(private readonly zone: NgZone) {}
@@ -456,12 +448,6 @@ export class EngineBridgeService {
     this.send({ v: 1, t: 'setAutoRotate', on: !!on });
   }
 
-  /** Let the character move, or hold it at rest. */
-  setMoving(on: boolean): void {
-    this.moving = on;
-    this.send({ v: 1, t: 'setMoving', on });
-  }
-
   /** Preview a custom expression. The engine clamps every value again. */
   setExpressionPose(pose: ExpressionPose): void {
     this.send({ v: 1, t: 'setExpressionPose', json: JSON.stringify(pose) });
@@ -596,21 +582,10 @@ export class EngineBridgeService {
     if (!this.bridge) {
       throw new Error('engine bridge not ready');
     }
-    const bridge = this.bridge;
-    if (bridge.setMoving) {
-      // The picture is the last frame drawn. Hold still for a few first, or it
-      // can catch half a blink.
-      bridge.setMoving(false);
-      await new Promise(r => setTimeout(r, SETTLE_MS));
-    }
-    try {
-      // The return value is always null from the real engine (see lastSnapshot).
-      // Clear the mirror first, so a failed capture cannot return the last one.
-      bridge.lastSnapshot = '';
-      return bridge.snapshot(width, height) || bridge.lastSnapshot || '';
-    } finally {
-      bridge.setMoving?.(this.moving);
-    }
+    // The return value is always null from the real engine (see lastSnapshot).
+    // Clear the mirror first, so a failed capture cannot return the last one.
+    this.bridge.lastSnapshot = '';
+    return this.bridge.snapshot(width, height) || this.bridge.lastSnapshot || '';
   }
 
   private send(msg: ForgeBridgeMessage): void {
@@ -650,9 +625,6 @@ export class EngineBridgeService {
         break;
       case 'setAutoRotate':
         bridge.setAutoRotate?.(msg.on);
-        break;
-      case 'setMoving':
-        bridge.setMoving?.(msg.on);
         break;
       case 'setExpressionPose':
         bridge.setExpressionPose?.(msg.json);
