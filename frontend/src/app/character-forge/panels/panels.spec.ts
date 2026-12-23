@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ConfigEditorComponent } from './config-editor.component';
 import { CreditsComponent } from './credits.component';
 import { EngineCanvasComponent } from './engine-canvas.component';
-import { ImportVnComponent } from './import-vn.component';
 import { ForgeStateService } from '../services/forge-state.service';
 import { EngineBridgeService } from '../services/engine-bridge.service';
 import { VN_PACK_CREDITS } from '../models/vn-pack-credits';
@@ -11,8 +10,6 @@ import { VN_PACK_CREDITS } from '../models/vn-pack-credits';
  * Panel behaviours that carry the DESIGN §4 contract:
  * - the forge page must BOOT FINE without the Godot export and show the honest
  *   "engine bundle not present" panel (the export is baked later);
- * - import-from-VN accepts pasted/stashed VnCharacter JSON and maps it into
- *   the live config via the client-side mirror;
  * - the credits view actually SHOWS the attribution a CC-BY pack requires
  *   (which is the whole point of it existing).
  */
@@ -51,77 +48,6 @@ describe('EngineCanvasComponent (engine bundle not present)', () => {
   });
 });
 
-describe('ImportVnComponent (import-from-VN)', () => {
-  const VN_JSON = JSON.stringify({
-    schemaVersion: 1,
-    packId: 'menagerie-v1',
-    name: 'Stashed Wolf',
-    slots: { head: 'head_wolf_01', tail: 'tail_wolf_bushy_01' },
-    palette: { fur: '#112233' },
-    transform: { scale: 1, offsetX: 0, offsetY: 0 },
-    defaultExpression: 'happy',
-  });
-
-  beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [ImportVnComponent] });
-  });
-
-  afterEach(() => {
-    window.localStorage.removeItem('cf-spec-vn');
-    window.localStorage.removeItem('cf-spec-noise');
-  });
-
-  it('previewLocally maps pasted VN JSON into the live config (client mirror)', () => {
-    const fixture = TestBed.createComponent(ImportVnComponent);
-    const cmp = fixture.componentInstance;
-    const state = TestBed.inject(ForgeStateService);
-    cmp.text.set(VN_JSON);
-    cmp.previewLocally();
-    expect(cmp.error()).toBeNull();
-    const cfg = state.config();
-    expect(cfg.name).toBe('Stashed Wolf');
-    expect(cfg.head.family).toBe('canid');
-    expect(cfg.parts.tail).toBe('tail_wolf_bushy_01');
-    expect(cfg.materials.fur).toBe('#112233');
-    expect(cfg.source!.defaultExpression).toBe('happy');
-  });
-
-  it('rejects non-VN JSON with a visible error and leaves the config untouched', () => {
-    const fixture = TestBed.createComponent(ImportVnComponent);
-    const cmp = fixture.componentInstance;
-    const state = TestBed.inject(ForgeStateService);
-    const before = state.config();
-    cmp.text.set('{"hello":"world"}');
-    cmp.previewLocally();
-    expect(cmp.error()).toContain('not a VN character');
-    expect(state.config()).toBe(before);
-    cmp.text.set('{not json');
-    cmp.previewLocally();
-    expect(cmp.error()).toContain('not a VN character');
-  });
-
-  it('loadFromBrowser finds a stashed VnCharacter in localStorage (skipping noise)', () => {
-    window.localStorage.setItem('cf-spec-noise', 'just a string');
-    window.localStorage.setItem('cf-spec-vn', VN_JSON);
-    const fixture = TestBed.createComponent(ImportVnComponent);
-    const cmp = fixture.componentInstance;
-    cmp.loadFromBrowser();
-    expect(cmp.text()).toBe(VN_JSON);
-    expect(cmp.status()).toContain('cf-spec-vn');
-  });
-
-  it('loadFromBrowser reports softly when nothing is stashed', () => {
-    const fixture = TestBed.createComponent(ImportVnComponent);
-    const cmp = fixture.componentInstance;
-    // Only guaranteed-non-VN entries present (none we control): report, no throw.
-    cmp.loadFromBrowser();
-    if (cmp.text() === '') {
-      expect(cmp.status()).toContain('No VN character found');
-    }
-    expect(cmp.error()).toBeNull();
-  });
-});
-
 /**
  * The UI half of the body.curve / body.top shape axes.
  *
@@ -157,7 +83,7 @@ describe('ConfigEditorComponent (body shape axes)', () => {
   type ShapeAxis = 'curve' | 'top' | 'legs' | 'arms' | 'limb';
   const AXES: Array<{ testid: string; label: string; field: ShapeAxis }> = [
     { testid: 'cf-curve', label: 'Curve', field: 'curve' },
-    { testid: 'cf-top', label: 'Top', field: 'top' },
+    { testid: 'cf-top', label: 'Chest', field: 'top' },
     { testid: 'cf-legs', label: 'Legs', field: 'legs' },
     { testid: 'cf-arms', label: 'Arms', field: 'arms' },
     { testid: 'cf-limb', label: 'Limb size', field: 'limb' },
@@ -368,5 +294,63 @@ describe('ConfigEditorComponent (rigging)', () => {
     expect(q<HTMLInputElement>(el, 'cf-rig-offset-x')!.value).toBe('0.01');
     expect(q<HTMLInputElement>(el, 'cf-rig-offset-y')!.value).toBe('-0.04');
     expect(q<HTMLInputElement>(el, 'cf-rig-offset-z')!.value).toBe('0.02');
+  });
+});
+
+/** Facial features: named sliders that move both eyes, brows or ears together. */
+describe('ConfigEditorComponent (facial features)', () => {
+  let state: ForgeStateService;
+  let engine: jasmine.SpyObj<EngineBridgeService>;
+  beforeEach(() => {
+    engine = jasmine.createSpyObj<EngineBridgeService>('EngineBridgeService', ['setRig', 'autoAdjustRig']);
+    TestBed.configureTestingModule({
+      imports: [ConfigEditorComponent],
+      providers: [{ provide: EngineBridgeService, useValue: engine }],
+    });
+    state = TestBed.inject(ForgeStateService);
+    state.reset();
+  });
+
+  function editor(section: string): HTMLElement {
+    const fixture = TestBed.createComponent(ConfigEditorComponent);
+    fixture.componentRef.setInput('section', section);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function drag(el: HTMLElement, id: string, value: string): void {
+    const input = el.querySelector<HTMLInputElement>(`[data-testid="${id}"]`)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  }
+
+  it('moves both eyes at once, live in the engine and on the saved character', () => {
+    const el = editor('face');
+    drag(el, 'cf-face-eye-height', '1.4');
+    drag(el, 'cf-face-eye-spacing', '0.02');
+    const rig = {
+      eye_l: { offset: [0.02, 0, 0], scale: [1, 1.4, 1] },
+      eye_r: { offset: [-0.02, 0, 0], scale: [1, 1.4, 1] },
+    };
+    expect(state.config().rig as unknown).toEqual(rig);
+    expect(engine.setRig.calls.mostRecent().args[0]).toEqual(rig as never);
+  });
+
+  it('shows only its own section', () => {
+    expect(editor('face').querySelector('[data-testid="cf-build"]')).toBeNull();
+    expect(editor('body').querySelector('[data-testid="cf-face"]')).toBeNull();
+    expect(editor('body').querySelector('[data-testid="cf-build"]')).not.toBeNull();
+  });
+
+  it('offers ear shapes by name and keeps a saved value it does not know', () => {
+    state.setEarStyle('fennec special');
+    const select = editor('face').querySelector<HTMLSelectElement>('[data-testid="cf-ear-style"]')!;
+    expect(select.selectedOptions[0].textContent!.trim()).toBe('Fennec special');
+    select.value = 'long';
+    select.dispatchEvent(new Event('change'));
+    expect(state.config().head.earStyle).toBe('long');
+    select.value = '';
+    select.dispatchEvent(new Event('change'));
+    expect(state.config().head.earStyle).toBeNull();
   });
 });

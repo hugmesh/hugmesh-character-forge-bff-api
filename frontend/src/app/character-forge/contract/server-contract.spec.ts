@@ -24,9 +24,7 @@ import {
   RIG_SCALE_MAX,
   RIG_SCALE_MIN,
 } from '../models/char3d-config';
-import { SNOUT_BY_FAMILY, mapVnToChar3d } from '../util/map-vn';
 import { randomChar3dConfig } from '../util/random-config';
-import { VnCharacter } from '../models/vn-character';
 import { VN_PACK_CREDITS } from '../models/vn-pack-credits';
 
 /**
@@ -38,8 +36,7 @@ import { VN_PACK_CREDITS } from '../models/vn-pack-credits';
  *
  * Why this file exists: the karma suite only ever compared the client against
  * ITSELF (`forge-bff.service.spec.ts` asserts the POST body against
- * `defaultChar3dConfig()`; `map-vn.spec.ts` asserted the mirror's own numbers), so
- * it stayed green while the client emitted four separate classes of value the BFF
+ * `defaultChar3dConfig()`), so it stayed green while the client emitted four separate classes of value the BFF
  * answers 400 on — `head.variant: ''`, a `source.packId` outside the four-pack
  * enum, uppercase source keys, and free-text `earStyle` — which made the primary
  * save path impossible. Everything below asserts client output against the SERVER's
@@ -230,46 +227,6 @@ describe('client ⇄ server contract (shared fixture)', () => {
       // ...and a NON-string name still falls back to the default.
       expect(normalizeChar3dConfig({ ...defaultChar3dConfig(), name: 42 }).name)
         .toBe('Untitled');
-    });
-  });
-
-  describe('the /map mirror equals the authoritative BFF /map', () => {
-    it('the per-family snout table is the server table', () => {
-      // The 29 entries live in VnMapService.SNOUT_BY_FAMILY; every family the
-      // server knows must resolve to the same number here.
-      expect(Object.keys(SNOUT_BY_FAMILY).sort()).toEqual([...contract.families].sort());
-      for (const value of Object.values(SNOUT_BY_FAMILY)) {
-        expect(value).toBeGreaterThanOrEqual(0);
-        expect(value).toBeLessThanOrEqual(1);
-      }
-    });
-
-    for (const entry of fixtures.vnMapCases) {
-      it(`case: ${entry.label}`, () => {
-        const mapped = mapVnToChar3d(entry.vnCharacter as unknown as VnCharacter);
-        expect(mapped)
-          .withContext(`mapVnToChar3d disagrees with POST /bff/character-forge/map`)
-          .toEqual(entry.expected as unknown as Char3dConfig);
-        assertServerWouldAccept(mapped);
-      });
-    }
-
-    /**
-     * The ONE deliberate asymmetry, asserted so it can never grow silently: the
-     * client type requires `name`, the server treats `definition.name` as optional
-     * and simply omits it when the VN character carries none. Each side still
-     * ACCEPTS the other's output.
-     */
-    it('a nameless VN character maps to the client default name (documented asymmetry)', () => {
-      const nameless = {
-        schemaVersion: 1,
-        packId: 'menagerie-v1',
-        slots: { head: 'head_wolf_01' },
-        palette: {},
-        transform: { scale: 1, offsetX: 0, offsetY: 0 },
-        defaultExpression: 'neutral',
-      } as unknown as VnCharacter;
-      expect(mapVnToChar3d(nameless).name).toBe('Untitled');
     });
   });
 

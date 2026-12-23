@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { EngineBridgeService } from '../services/engine-bridge.service';
 import { ForgeStateService } from '../services/forge-state.service';
 import {
@@ -26,7 +26,49 @@ import {
   Triple,
   effectiveRegionColor,
 } from '../models/char3d-config';
+import { FACE_GROUPS, FaceControl, readFaceControl, writeFaceControl } from '../models/face-controls';
 import { PART_SLOT_IDS } from '../models/part-archetypes';
+import { humanise, partLabel } from '../util/labels';
+
+/** One tab's worth of the editor; 'all' renders every section. */
+export type EditorSection = 'all' | 'character' | 'body' | 'face' | 'parts' | 'colours';
+
+export interface StyleOption {
+  value: string;
+  label: string;
+}
+
+/** Ear and horn shapes the engine builds; it matches these words in the value. */
+const EAR_STYLES: readonly StyleOption[] = [
+  { value: '', label: 'Automatic' },
+  { value: 'pointy', label: 'Pointy' },
+  { value: 'round', label: 'Round' },
+  { value: 'long', label: 'Long' },
+  { value: 'lop', label: 'Lop' },
+  { value: 'big', label: 'Big' },
+  { value: 'tuft', label: 'Tufted' },
+  { value: 'fin', label: 'Fins' },
+  { value: 'human', label: 'Human' },
+  { value: 'goo', label: 'Goo' },
+  { value: 'none', label: 'None' },
+];
+const HORN_STYLES: readonly StyleOption[] = [
+  { value: '', label: 'Automatic' },
+  { value: 'curved', label: 'Curved' },
+  { value: 'ram', label: 'Ram' },
+  { value: 'antler', label: 'Antlers' },
+  { value: 'unicorn', label: 'Unicorn' },
+  { value: 'bull', label: 'Bull' },
+  { value: 'stubs', label: 'Stubs' },
+  { value: 'none', label: 'None' },
+];
+
+/** The list, plus a saved value it does not know, so opening a character never changes it. */
+function withCurrent(options: readonly StyleOption[], current: string | null): readonly StyleOption[] {
+  return !current || options.some(o => o.value === current)
+    ? options
+    : [...options, { value: current, label: humanise(current) }];
+}
 
 /**
  * The Char3DConfig parameter editor — one panel per §2 section (name, body,
@@ -46,6 +88,36 @@ import { PART_SLOT_IDS } from '../models/part-archetypes';
 export class ConfigEditorComponent {
   protected readonly state = inject(ForgeStateService);
   private readonly engine = inject(EngineBridgeService);
+
+  /** Which part of the editor this instance shows (the page has one per tab). */
+  readonly section = input<EditorSection>('all');
+  readonly label = humanise;
+  readonly partLabel = partLabel;
+  readonly earOptions = computed(() => withCurrent(EAR_STYLES, this.state.config().head.earStyle));
+  readonly hornOptions = computed(() => withCurrent(HORN_STYLES, this.state.config().head.hornStyle));
+
+  shows(section: EditorSection): boolean {
+    return this.section() === 'all' || this.section() === section;
+  }
+
+  // ── Facial features: friendly sliders over the same rig ────────────────────
+  readonly faceGroups = FACE_GROUPS;
+
+  faceValue(control: FaceControl): number {
+    return readFaceControl(this.state.config().rig, control);
+  }
+
+  onFace(control: FaceControl, ev: Event): void {
+    const value = Number((ev.target as HTMLInputElement).value);
+    this.state.setRig(writeFaceControl(this.state.config().rig, control, value));
+    this.engine.setRig(this.state.config().rig ?? {});
+  }
+
+  jointLabel(joint: RigJoint): string {
+    const [part, side] = joint.split('_');
+    const name = humanise(part);
+    return side ? `${name}, ${side === 'l' ? 'right' : 'left'} of the screen` : name;
+  }
 
   // ── Rigging: nudge one joint at a time, live in the engine ─────────────────
   readonly rigJoints = RIG_JOINTS;
@@ -146,7 +218,7 @@ export class ConfigEditorComponent {
   });
 
   /**
-   * Keystroke-level sanitisation for the free-text boxes.
+   * Keystroke-level sanitisation for the free-text variant box.
    *
    * The §3 clamp mirror DROPS a `head.variant`/`earStyle`/`hornStyle` that does not
    * match the server's `^[A-Za-z0-9 _-]{1,40}$` (the BFF answers 400 on it), and the
@@ -229,20 +301,11 @@ export class ConfigEditorComponent {
   }
 
   onEarStyle(ev: Event): void {
-    this.state.setEarStyle(this.cleanedStyleInput(ev));
+    this.state.setEarStyle((ev.target as HTMLSelectElement).value || null);
   }
 
   onHornStyle(ev: Event): void {
-    this.state.setHornStyle(this.cleanedStyleInput(ev));
-  }
-
-  private cleanedStyleInput(ev: Event): string | null {
-    const el = ev.target as HTMLInputElement;
-    const cleaned = ConfigEditorComponent.shortDescriptor(el.value);
-    if (cleaned !== el.value) {
-      el.value = cleaned;
-    }
-    return cleaned === '' ? null : cleaned;
+    this.state.setHornStyle((ev.target as HTMLSelectElement).value || null);
   }
 
   onPart(slot: PartSlot, ev: Event): void {

@@ -1,0 +1,151 @@
+/**
+ * Turns a transparent PNG of a character into a finished sticker: trimmed to
+ * what is drawn, centred, with an optional white die-cut edge and a caption.
+ *
+ * The same file lives in hugmesh-character-studio-ui
+ * (src/app/character-studio/util/sticker-canvas.ts): native federation forbids
+ * importing across remotes. Change both.
+ */
+export interface StickerStyle {
+  /** Side of the square result in pixels. */
+  size: number;
+  /** Draw the white die-cut edge. */
+  outline: boolean;
+  /** Text under the character; blank for none. */
+  caption: string;
+}
+
+/** The mesh refuses a sticker over 1 MB. */
+export const STICKER_MAX_BYTES = 1024 * 1024;
+export const MAX_CAPTION = 24;
+
+const OUTLINE_STEPS = 32;
+
+export async function renderSticker(source: Blob, style: StickerStyle): Promise<Blob> {
+  const image = await createImageBitmap(source);
+  try {
+    let size = style.size;
+    for (;;) {
+      const blob = await toPng(draw(image, { ...style, size }));
+      // Halving is enough: a 256 px sticker cannot reach the cap.
+      if (blob.size <= STICKER_MAX_BYTES || size <= 128) {
+        return blob;
+      }
+      size = Math.round(size / 2);
+    }
+  } finally {
+    image.close();
+  }
+}
+
+/** The smallest box holding every visible pixel, or null for a blank picture. */
+export function opaqueBounds(
+  data: Uint8ClampedArray, width: number, height: number,
+): { x: number; y: number; w: number; h: number } | null {
+  let left = width;
+  let right = -1;
+  let top = height;
+  let bottom = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] > 8) {
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    }
+  }
+  return right < 0 ? null : { x: left, y: top, w: right - left + 1, h: bottom - top + 1 };
+}
+
+function draw(image: ImageBitmap, style: StickerStyle): HTMLCanvasElement {
+  const { size } = style;
+  const caption = style.caption.trim().slice(0, MAX_CAPTION);
+  const edge = style.outline ? Math.round(size * 0.022) : 0;
+  const margin = edge + Math.round(size * 0.02);
+  const captionSpace = caption ? Math.round(size * 0.17) : 0;
+
+  const probe = canvas(image.width, image.height);
+  const probeCtx = context(probe);
+  probeCtx.drawImage(image, 0, 0);
+  const box = opaqueBounds(
+    probeCtx.getImageData(0, 0, image.width, image.height).data, image.width, image.height);
+  if (!box) {
+    throw new Error('the picture is empty');
+  }
+
+  const room = { w: size - margin * 2, h: size - margin * 2 - captionSpace };
+  const scale = Math.min(room.w / box.w, room.h / box.h);
+  const w = box.w * scale;
+  const h = box.h * scale;
+  const x = (size - w) / 2;
+  const y = margin + (room.h - h) / 2;
+
+  const figure = canvas(size, size);
+  const figureCtx = context(figure);
+  figureCtx.imageSmoothingQuality = 'high';
+  figureCtx.drawImage(image, box.x, box.y, box.w, box.h, x, y, w, h);
+  if (caption) {
+    drawCaption(figureCtx, caption, size, size - margin - captionSpace * 0.42);
+  }
+  if (!edge) {
+    return figure;
+  }
+
+  // The edge is the artwork's own outline, stamped around a circle and filled
+  // with white, then the artwork on top.
+  const out = canvas(size, size);
+  const ctx = context(out);
+  for (let i = 0; i < OUTLINE_STEPS; i++) {
+    const angle = (i / OUTLINE_STEPS) * Math.PI * 2;
+    ctx.drawImage(figure, Math.cos(angle) * edge, Math.sin(angle) * edge);
+  }
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, size, size);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(figure, 0, 0);
+  return out;
+}
+
+function drawCaption(ctx: CanvasRenderingContext2D, text: string, size: number, y: number): void {
+  let px = Math.round(size * 0.13);
+  const font = (n: number) => `700 ${n}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  ctx.font = font(px);
+  const width = ctx.measureText(text).width;
+  const room = size * 0.88;
+  if (width > room) {
+    px = Math.max(10, Math.floor((px * room) / width));
+    ctx.font = font(px);
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = px * 0.28;
+  ctx.strokeStyle = '#ffffff';
+  ctx.strokeText(text, size / 2, y);
+  ctx.fillStyle = '#1d1a2b';
+  ctx.fillText(text, size / 2, y);
+}
+
+function canvas(width: number, height: number): HTMLCanvasElement {
+  const el = document.createElement('canvas');
+  el.width = width;
+  el.height = height;
+  return el;
+}
+
+function context(el: HTMLCanvasElement): CanvasRenderingContext2D {
+  const ctx = el.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    throw new Error('this browser cannot draw on a canvas');
+  }
+  return ctx;
+}
+
+function toPng(el: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    el.toBlob(b => (b ? resolve(b) : reject(new Error('the sticker could not be encoded'))), 'image/png');
+  });
+}

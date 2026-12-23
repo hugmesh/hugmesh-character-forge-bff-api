@@ -107,26 +107,6 @@ describe('ForgeBffService (BFF HTTP contracts)', () => {
     expect(JSON.parse(init.body as string)).toEqual({ subjects: ['casdoor:u1', 'casdoor:u2'] });
   });
 
-  it('map(): POSTs the VnCharacter JSON and returns the mapped Char3DConfig', async () => {
-    const def = defaultChar3dConfig();
-    fetchSpy.and.resolveTo(okJson(def));
-    const vn = {
-      schemaVersion: 1,
-      packId: 'menagerie-v1',
-      name: 'V',
-      slots: { head: 'head_wolf_01' },
-      palette: {},
-      transform: { scale: 1, offsetX: 0, offsetY: 0 },
-      defaultExpression: 'neutral',
-    };
-    const out = await svc.map(vn);
-    expect(out).toEqual(JSON.parse(JSON.stringify(def)));
-    const [url, init] = fetchSpy.calls.mostRecent().args as [string, RequestInit];
-    expect(url).toBe('/bff/character-forge/map');
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body as string).packId).toBe('menagerie-v1');
-  });
-
   it('non-2xx statuses throw `<op> <status>` errors (401 drives the sign-in degrade)', async () => {
     fetchSpy.and.resolveTo(new Response('no', { status: 401 }));
     await expectAsync(svc.list()).toBeRejectedWithError('list 401');
