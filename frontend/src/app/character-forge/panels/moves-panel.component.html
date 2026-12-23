@@ -1,0 +1,29 @@
+<section class="card" aria-labelledby="cf-moves-title" data-testid="cf-moves">
+  <h3 id="cf-moves-title">Moves</h3>
+  <label class="check">
+    <input type="checkbox" data-testid="cf-alive" [checked]="alive()" (change)="onAlive($event)" />
+    Move in the preview
+  </label>
+  <p class="hint">
+    It breathes, blinks, and moves its ears, wings and tail if it has them.
+    @if (reduced) { Your device asks for less motion, so this starts switched off. }
+  </p>
+  <fieldset>
+    <legend>Look and extras</legend>
+    @for (t of toggles; track t.id) {
+      <label class="check">
+        <input type="checkbox" [attr.data-testid]="'cf-life-' + t.id" [checked]="life()[t.id] === true" (change)="onToggle(t.id, $event)" />
+        {{ t.label }}
+      </label>
+    }
+  </fieldset>
+  <h4 id="cf-holding-title">Holding</h4>
+  <div class="chips" role="group" aria-labelledby="cf-holding-title">
+    <button type="button" class="chip" data-testid="cf-hold-none" [attr.aria-pressed]="!life().holding" (click)="hold(null)">Nothing</button>
+    @for (p of props; track p.id) {
+      <button type="button" class="chip" [attr.data-testid]="'cf-hold-' + p.id"
+              [attr.aria-pressed]="life().holding === p.id" (click)="hold(p.id)">{{ p.label }}</button>
+    }
+  </div>
+  <p class="hint">A ready-made or imported model keeps its own arms and look, so what it holds floats in front of it.</p>
+</section>

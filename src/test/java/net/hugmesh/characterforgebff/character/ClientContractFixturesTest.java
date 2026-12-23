@@ -98,6 +98,9 @@ class ClientContractFixturesTest {
                 .containsExactlyElementsOf(Char3DConfigValidator.FAMILIES);
         assertThat(texts(c.get("styles"))).containsExactlyElementsOf(Char3DConfigValidator.STYLES);
         assertThat(texts(c.get("rigJoints"))).containsExactlyElementsOf(Char3DConfigValidator.RIG_JOINTS);
+        assertThat(texts(c.get("lifeSwitches")))
+                .containsExactlyElementsOf(Char3DConfigValidator.LIFE_SWITCHES);
+        assertThat(texts(c.get("props"))).containsExactlyElementsOf(Char3DConfigValidator.PROPS);
         assertThat(c.get("rigOffsetMax").doubleValue()).isEqualTo(Char3DConfigValidator.RIG_OFFSET_MAX);
         assertThat(c.get("rigScaleMin").doubleValue()).isEqualTo(Char3DConfigValidator.RIG_SCALE_MIN);
         assertThat(c.get("rigScaleMax").doubleValue()).isEqualTo(Char3DConfigValidator.RIG_SCALE_MAX);

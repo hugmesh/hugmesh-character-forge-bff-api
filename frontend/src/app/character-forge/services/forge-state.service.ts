@@ -13,6 +13,8 @@ import {
   Char3dRigEntry,
   RigJoint,
   normalizeRig,
+  LifeSwitch,
+  PropId,
 } from '../models/char3d-config';
 
 /**
@@ -71,6 +73,11 @@ export class ForgeStateService {
 
   clearRig(): void {
     this.setRig(undefined);
+  }
+
+  setLife(change: Partial<Record<LifeSwitch, boolean>> & { holding?: PropId | null }): void {
+    const c = this._config();
+    this.normalizeAndSet({ ...c, life: { ...c.life, ...change } });
   }
 
   setBodyArchetype(archetype: BodyArchetype): void {
