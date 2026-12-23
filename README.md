@@ -289,10 +289,14 @@ canvas from same-origin assets. `frontend/src/assets/game/` holds the committed
 Web export (`index.js`, `index.pck`, `index.wasm` and two audio worklets) beside a
 README. If the export is absent, the page still boots and shows an "engine
 bundle not present" panel. The page also has a style selector, parameter editor
-and rigging panels, a credits view, import-from-VN (paste or `localStorage`,
-mapped through `/map`), save/load through this BFF (using the `HttpOnly` `bff_`
+and face sliders, an expression maker, a sticker maker, a credits view, save/load through this BFF (using the `HttpOnly` `bff_`
 cookie), and a randomizer. See [`frontend/README.md`](frontend/README.md) for
 frontend setup.
+
+Every picture the maker saves (portrait, sticker, avatar) carries a small `hug-face`
+PNG text chunk that says where the mouth and eyes are, so chat, calls and the games can
+move the mouth where it was drawn. `util/face-map.ts` reads and writes it, and the
+sticker maker carries it through trimming and scaling.
 
 ## Configuration
 
