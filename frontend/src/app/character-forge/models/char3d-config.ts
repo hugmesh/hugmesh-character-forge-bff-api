@@ -61,6 +61,16 @@ export interface Char3dRigEntry {
 }
 /** SPARSE: only joints with a non-identity offset/scale are present. */
 export type Char3dRig = Partial<Record<RigJoint, Char3dRigEntry>>;
+
+/** What a character can hold: the same things, by the same names, as in the 2D studio. */
+export const PROPS = [
+  'orb', 'magnifier', 'key', 'book', 'hammer', 'shield', 'rocket', 'plug', 'gamepad', 'message',
+] as const;
+export type PropId = (typeof PROPS)[number];
+export const LIFE_SWITCHES = ['hop', 'hearts', 'sparkles', 'outline'] as const;
+export type LifeSwitch = (typeof LIFE_SWITCHES)[number];
+/** How the character carries itself. Sparse: only what is on, as the server stores it. */
+export type Char3dLife = Partial<Record<LifeSwitch, true>> & { holding?: PropId };
 export type ForgeStyle = (typeof FORGE_STYLES)[number];
 
 /** The seven §2 part attachment slots (VN partId passthrough, id|null). */
@@ -228,6 +238,8 @@ export interface Char3dConfig {
   style: ForgeStyle;
   /** Present only when at least one joint is adjusted (the server drops identity). */
   rig?: Char3dRig;
+  /** Present only when something is switched on or held. */
+  life?: Char3dLife;
 }
 
 /** Default material hexes — the studio's neutral fur/accent scheme. */
@@ -447,7 +459,26 @@ export function normalizeChar3dConfig(input: unknown): Char3dConfig {
   if (rig) {
     config.rig = rig;
   }
+  const life = normalizeLife(raw['life']);
+  if (life) {
+    config.life = life;
+  }
   return config;
+}
+
+export function normalizeLife(input: unknown): Char3dLife | undefined {
+  const raw = asRecord(input);
+  const out: Char3dLife = {};
+  for (const key of LIFE_SWITCHES) {
+    if (raw[key] === true) {
+      out[key] = true;
+    }
+  }
+  const holding = PROPS.find(p => p === raw['holding']);
+  if (holding) {
+    out.holding = holding;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 function clampTriple(v: unknown, min: number, max: number, fallback: number): Triple | null {

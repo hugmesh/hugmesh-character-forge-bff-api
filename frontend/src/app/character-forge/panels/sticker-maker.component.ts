@@ -7,17 +7,17 @@ import { ForgeStateService } from '../services/forge-state.service';
 import { StickerPackService } from '../services/sticker-pack.service';
 import { ExpressionPose } from '../util/expression-pose';
 import { base64ToPng } from '../util/png';
-import { MAX_CAPTION, renderSticker } from '../util/sticker-canvas';
+import { MAX_CAPTION, renderMovingSticker, renderSticker } from '../util/sticker-canvas';
 import { safeFileName, zip } from '../util/zip';
 
-/** One sticker on the sheet. `raw` is the engine's picture, `blob` the finished one. */
+/** One sticker on the sheet. `raw` is the engine's pictures (one if it holds still), `blob` the finished one. */
 export interface StickerTile {
   id: string;
   title: string;
   /** The named expression the mesh files it under. */
   filedUnder: ForgeExpression;
   caption: string;
-  raw: Blob;
+  raw: readonly Blob[];
   blob: Blob;
   url: string;
   note: string;
@@ -33,6 +33,11 @@ interface Subject {
 }
 
 const RENDER_SIZE = 512;
+/** A moving sticker holds many pictures and must stay under the same limit. */
+const MOVING_SIZE = 320;
+/** The engine's movement repeats after 3.2 s (character_life.gd LOOP). */
+const FRAMES = 32;
+const FRAME_MS = 100;
 
 /**
  * Makes a sticker of the character for every expression: the ten named ones
@@ -64,6 +69,7 @@ export class StickerMakerComponent {
   readonly maxCaption = MAX_CAPTION;
   readonly framing = signal<StickerFraming>('bust');
   readonly outline = signal(true);
+  readonly moving = signal(false);
   readonly tiles = signal<readonly StickerTile[]>([]);
   readonly busy = signal(false);
   readonly status = signal('');
@@ -87,6 +93,10 @@ export class StickerMakerComponent {
     this.framing.set(id);
   }
 
+  onMoving(ev: Event): void {
+    this.moving.set((ev.target as HTMLInputElement).checked);
+  }
+
   async makeAll(): Promise<void> {
     if (this.busy() || !this.engine.ready()) {
       return;
@@ -98,16 +108,21 @@ export class StickerMakerComponent {
     this.tiles.set([]);
     const subjects = this.subjects();
     const framing = this.framing();
+    const moving = this.moving();
     const fingerprint = this.fingerprint();
     let failed = 0;
     for (const [index, subject] of subjects.entries()) {
       this.status.set(`Making sticker ${index + 1} of ${subjects.length}…`);
       try {
-        const raw = base64ToPng(await this.engine.requestSticker({
+        const request = {
           ...(subject.pose ? { pose: subject.pose } : { expression: subject.filedUnder }),
           framing,
-          size: RENDER_SIZE,
-        }));
+          size: moving ? MOVING_SIZE : RENDER_SIZE,
+        };
+        const pictures = moving
+          ? Array.from({ length: FRAMES }, (_, i) => this.engine.requestSticker({ ...request, at: i * FRAME_MS / 1000 }))
+          : [this.engine.requestSticker(request)];
+        const raw = (await Promise.all(pictures)).map(base64ToPng);
         const caption = captions.get(subject.id) ?? '';
         const blob = await this.finish(raw, caption);
         if (this.destroyed) {
@@ -196,8 +211,11 @@ export class StickerMakerComponent {
     ];
   }
 
-  private finish(raw: Blob, caption: string): Promise<Blob> {
-    return renderSticker(raw, { size: RENDER_SIZE, outline: this.outline(), caption });
+  private finish(raw: readonly Blob[], caption: string): Promise<Blob> {
+    const style = { outline: this.outline(), caption };
+    return raw.length > 1
+      ? renderMovingSticker(raw, { ...style, size: MOVING_SIZE }, FRAME_MS)
+      : renderSticker(raw[0], { ...style, size: RENDER_SIZE });
   }
 
   private async redraw(id: string): Promise<void> {
@@ -222,7 +240,7 @@ export class StickerMakerComponent {
 
   private fingerprint(): string {
     return JSON.stringify([
-      this.state.definitionJson(), this.framing(), this.library.custom(),
+      this.state.definitionJson(), this.framing(), this.moving(), this.library.custom(),
       this.engine.mountReport()?.key ?? '',
     ]);
   }

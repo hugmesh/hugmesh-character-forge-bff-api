@@ -135,6 +135,9 @@
       <div role="tabpanel" id="cf-panel-expressions" aria-labelledby="cf-tab-expressions" [hidden]="tab() !== 'expressions'">
         <snap-expression-maker />
       </div>
+      <div role="tabpanel" id="cf-panel-moves" aria-labelledby="cf-tab-moves" [hidden]="tab() !== 'moves'">
+        <snap-moves-panel />
+      </div>
       <div role="tabpanel" id="cf-panel-stickers" aria-labelledby="cf-tab-stickers" [hidden]="tab() !== 'stickers'">
         <snap-sticker-maker [beforeCapture]="flush" />
       </div>

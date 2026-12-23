@@ -1,3 +1,4 @@
+import { Frame, encodeApng } from './apng';
 import { FaceBox, FaceMap, readFace, writeFace } from './face-map';
 
 /**
@@ -23,6 +24,8 @@ interface Drawing {
   place: (box: FaceBox) => FaceBox;
 }
 
+interface Bounds { x: number; y: number; w: number; h: number }
+
 /** The mesh refuses a sticker over 1 MB. */
 export const STICKER_MAX_BYTES = 1024 * 1024;
 export const MAX_CAPTION = 24;
@@ -33,9 +36,10 @@ export async function renderSticker(source: Blob, style: StickerStyle): Promise<
   const face = readFace(await source.arrayBuffer())?.face;
   const image = await createImageBitmap(source);
   try {
+    const box = drawnBox([image]);
     let size = style.size;
     for (;;) {
-      const { canvas: drawn, place } = draw(image, { ...style, size });
+      const { canvas: drawn, place } = draw(image, { ...style, size }, box);
       // Drawing on a canvas loses the note that says where the face is.
       const moved: FaceMap | null = face
         ? { ...face, mouth: place(face.mouth), eyes: face.eyes.map(place) } : null;
@@ -51,10 +55,33 @@ export async function renderSticker(source: Blob, style: StickerStyle): Promise<
   }
 }
 
+/**
+ * The same finish for a moving sticker. Every frame is trimmed alike, so the
+ * character moves inside the sticker and the sticker itself holds still.
+ */
+export async function renderMovingSticker(sources: readonly Blob[], style: StickerStyle, frameMs: number): Promise<Blob> {
+  const images = await Promise.all(sources.map(s => createImageBitmap(s)));
+  try {
+    const box = drawnBox(images);
+    let size = style.size;
+    for (;;) {
+      const frames: Frame[] = images.map(image =>
+        context(draw(image, { ...style, size }, box).canvas).getImageData(0, 0, size, size));
+      const blob = await encodeApng(frames, frameMs);
+      if (blob.size <= STICKER_MAX_BYTES || size <= 128) {
+        return blob;
+      }
+      size = Math.round(size * 0.8);
+    }
+  } finally {
+    images.forEach(image => image.close());
+  }
+}
+
 /** The smallest box holding every visible pixel, or null for a blank picture. */
 export function opaqueBounds(
   data: Uint8ClampedArray, width: number, height: number,
-): { x: number; y: number; w: number; h: number } | null {
+): Bounds | null {
   let left = width;
   let right = -1;
   let top = height;
@@ -72,21 +99,25 @@ export function opaqueBounds(
   return right < 0 ? null : { x: left, y: top, w: right - left + 1, h: bottom - top + 1 };
 }
 
-function draw(image: ImageBitmap, style: StickerStyle): Drawing {
+/** What is drawn in any of the pictures. */
+function drawnBox(images: readonly ImageBitmap[]): Bounds {
+  const { width, height } = images[0];
+  const probe = canvas(width, height);
+  const ctx = context(probe);
+  images.forEach(image => ctx.drawImage(image, 0, 0));
+  const box = opaqueBounds(ctx.getImageData(0, 0, width, height).data, width, height);
+  if (!box) {
+    throw new Error('the picture is empty');
+  }
+  return box;
+}
+
+function draw(image: ImageBitmap, style: StickerStyle, box: Bounds): Drawing {
   const { size } = style;
   const caption = style.caption.trim().slice(0, MAX_CAPTION);
   const edge = style.outline ? Math.round(size * 0.022) : 0;
   const margin = edge + Math.round(size * 0.02);
   const captionSpace = caption ? Math.round(size * 0.17) : 0;
-
-  const probe = canvas(image.width, image.height);
-  const probeCtx = context(probe);
-  probeCtx.drawImage(image, 0, 0);
-  const box = opaqueBounds(
-    probeCtx.getImageData(0, 0, image.width, image.height).data, image.width, image.height);
-  if (!box) {
-    throw new Error('the picture is empty');
-  }
 
   const room = { w: size - margin * 2, h: size - margin * 2 - captionSpace };
   const scale = Math.min(room.w / box.w, room.h / box.h);
@@ -117,6 +148,8 @@ function draw(image: ImageBitmap, style: StickerStyle): Drawing {
   for (let i = 0; i < OUTLINE_STEPS; i++) {
     const angle = (i / OUTLINE_STEPS) * Math.PI * 2;
     ctx.drawImage(figure, Math.cos(angle) * edge, Math.sin(angle) * edge);
+    // And halfway in, or a dot smaller than the edge gets a ring round nothing.
+    ctx.drawImage(figure, Math.cos(angle) * edge / 2, Math.sin(angle) * edge / 2);
   }
   ctx.globalCompositeOperation = 'source-in';
   ctx.fillStyle = '#ffffff';

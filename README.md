@@ -289,7 +289,7 @@ canvas from same-origin assets. `frontend/src/assets/game/` holds the committed
 Web export (`index.js`, `index.pck`, `index.wasm` and two audio worklets) beside a
 README. If the export is absent, the page still boots and shows an "engine
 bundle not present" panel. The page also has a style selector, parameter editor
-and face sliders, an expression maker, a sticker maker, a credits view, save/load through this BFF (using the `HttpOnly` `bff_`
+and face sliders, an expression maker, what the character does and holds (`life`), a sticker maker (still or moving), a credits view, save/load through this BFF (using the `HttpOnly` `bff_`
 cookie), and a randomizer. See [`frontend/README.md`](frontend/README.md) for
 frontend setup.
 

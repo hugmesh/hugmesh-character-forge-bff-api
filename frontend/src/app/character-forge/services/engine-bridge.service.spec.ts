@@ -329,6 +329,21 @@ describe('EngineBridgeService (rig + turntable over the bridge)', () => {
     expect(fake.calls[2].args[0]).toBeFalse();
   });
 
+  it('takes a picture of the character holding still, then lets it go on as before', async () => {
+    for (const on of [true, false]) {
+      const svc = makeService();
+      const calls: string[] = [];
+      const fake = Object.assign(new FakeCharForge(), {
+        setMoving: (moving: boolean) => void calls.push(`moving ${moving}`),
+        snapshot: () => { calls.push('snapshot'); return 'png'; },
+      });
+      svc.registerBridge(fake);
+      svc.setMoving(on);
+      expect(await svc.snapshot(64, 64)).toBe('png');
+      expect(calls).toEqual([`moving ${on}`, 'moving false', 'snapshot', `moving ${on}`]);
+    }
+  });
+
   it('setRig with nothing sends an empty rig (the engine clears its adjustments)', () => {
     const svc = makeService();
     const fake = new FakeCharForge();

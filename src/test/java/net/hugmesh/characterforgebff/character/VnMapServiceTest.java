@@ -46,6 +46,18 @@ class VnMapServiceTest {
         return (ObjectNode) vn.get("slots");
     }
 
+    @Test
+    void life_carriesOver_andTheStudiosFinishBecomesAnOutline() {
+        ObjectNode in = vn("menagerie-v1");
+        in.putObject("life").put("finish", true).put("hop", true).put("hearts", false)
+                .put("holding", "key");
+        assertThat(svc.map(in).get("life").toString())
+                .isEqualTo("{\"hop\":true,\"outline\":true,\"holding\":\"key\"}");
+        in.putObject("life").put("holding", "unheard-of");
+        assertThat(svc.map(in).has("life")).isFalse();
+        assertThat(svc.map(vn("menagerie-v1")).has("life")).isFalse();
+    }
+
     // ── head/body archetype resolution (real manifest lookups) ──────────
 
     @Nested

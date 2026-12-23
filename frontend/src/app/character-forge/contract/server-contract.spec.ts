@@ -19,6 +19,8 @@ import {
   SOURCE_PACK_IDS,
   defaultChar3dConfig,
   normalizeChar3dConfig,
+  LIFE_SWITCHES,
+  PROPS,
   RIG_JOINTS,
   RIG_OFFSET_MAX,
   RIG_SCALE_MAX,
@@ -102,6 +104,18 @@ describe('client ⇄ server contract (shared fixture)', () => {
       expect(contract.expressions).toContain(config.source.defaultExpression as string);
     }
 
+    if (config.life) {
+      const { holding, ...switches } = config.life;
+      expect(Object.keys(config.life).length).withContext('an empty life is left out').toBeGreaterThan(0);
+      Object.entries(switches).forEach(([key, on]) => {
+        expect(contract.lifeSwitches).toContain(key);
+        expect(on).toBeTrue();
+      });
+      if (holding) {
+        expect(contract.props).toContain(holding as string);
+      }
+    }
+
     expect(new TextEncoder().encode(JSON.stringify(config)).length)
       .toBeLessThanOrEqual(contract.maxDefinitionBytes);
   }
@@ -127,6 +141,8 @@ describe('client ⇄ server contract (shared fixture)', () => {
       expect([...PART_SLOTS] as string[]).toEqual(contract.partKeys);
       expect([...MATERIAL_REGIONS] as string[]).toEqual(contract.materialKeys);
       expect([...RIG_JOINTS] as string[]).toEqual(contract.rigJoints);
+      expect([...LIFE_SWITCHES] as string[]).toEqual(contract.lifeSwitches);
+      expect([...PROPS] as string[]).toEqual(contract.props);
     });
     it('rig clamps', () => {
       expect(RIG_OFFSET_MAX).toBe(contract.rigOffsetMax);
