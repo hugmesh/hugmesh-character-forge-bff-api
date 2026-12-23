@@ -552,37 +552,6 @@ class Char3DConfigValidatorTest {
     }
 
     @Nested
-    class Life {
-        @Test
-        void life_keepsWhatIsOn_andIsAbsentWhenNothingIs() {
-            ObjectNode def = minimal();
-            def.putObject("life").put("hop", true).put("hearts", false).put("holding", "book");
-            ObjectNode out = Char3DConfigValidator.validate(def);
-            assertThat(out.get("life").toString()).isEqualTo("{\"hop\":true,\"holding\":\"book\"}");
-            assertThat(Char3DConfigValidator.validate(out)).isEqualTo(out);
-            ObjectNode off = minimal();
-            off.putObject("life").put("hop", false).putNull("holding");
-            assertThat(Char3DConfigValidator.validate(off).has("life")).isFalse();
-        }
-
-        @Test
-        void life_rejectsUnknownKeys_unknownProps_andWrongTypes() {
-            ObjectNode a = minimal();
-            a.putObject("life").put("fly", true);
-            assertThat(reject(a).getMessage()).contains("fly");
-            ObjectNode b = minimal();
-            b.putObject("life").put("holding", "sword");
-            assertThat(reject(b).getMessage()).contains("definition.life.holding");
-            ObjectNode c = minimal();
-            c.putObject("life").put("hop", "yes");
-            assertThat(reject(c).getMessage()).contains("definition.life.hop");
-            ObjectNode d = minimal();
-            d.put("life", true);
-            assertThat(reject(d).getMessage()).contains("definition.life");
-        }
-    }
-
-    @Nested
     class Rig {
         @Test
         void rig_isOptional_andAbsentFromCanonicalWhenIdentity() {

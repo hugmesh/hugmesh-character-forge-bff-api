@@ -4,8 +4,6 @@ import {
   EXPRESSION_STORAGE_KEY, ExpressionLibraryService, MAX_CUSTOM_EXPRESSIONS,
 } from '../services/expression-library.service';
 import { ExpressionMakerComponent } from './expression-maker.component';
-import { ForgeStateService } from '../services/forge-state.service';
-import { MovesPanelComponent } from './moves-panel.component';
 import { StickerMakerComponent } from './sticker-maker.component';
 
 const settle = async (done: () => boolean) => {
@@ -139,63 +137,10 @@ describe('StickerMakerComponent', () => {
     expect(cmp.tiles()[0].note).toContain('Sign in');
   });
 
-  it('makes moving ones from a whole round of movement', async () => {
-    const { cmp, el } = await sheet();
-    requests = [];
-    el.querySelector<HTMLInputElement>('[data-testid="cf-sticker-moving"]')!.click();
-    expect(cmp.stale()).toBeTrue();
-    await cmp.makeAll();
-    expect(cmp.tiles().length).toBe(11);
-    expect(requests.length).toBe(11 * 32);
-    expect(requests.slice(0, 3).map(r => r.at)).toEqual([0, 0.1, 0.2]);
-    const decoder = new ImageDecoder({ data: await cmp.tiles()[0].blob.arrayBuffer(), type: 'image/png' });
-    await decoder.tracks.ready;
-    expect(decoder.tracks.selectedTrack!.frameCount).toBe(32);
-    decoder.close();
-  }, 30_000);
-
   it('says so when the character changed after the sheet was made', async () => {
     const { cmp } = await sheet();
     expect(cmp.stale()).toBeFalse();
     cmp.onFraming('face');
     expect(cmp.stale()).toBeTrue();
-  });
-});
-
-describe('MovesPanelComponent', () => {
-  beforeEach(() => localStorage.removeItem('hug.forge.alive'));
-  afterEach(() => localStorage.removeItem('hug.forge.alive'));
-
-  function panel() {
-    TestBed.configureTestingModule({ imports: [MovesPanelComponent] });
-    const setMoving = spyOn(TestBed.inject(EngineBridgeService), 'setMoving');
-    const fixture = TestBed.createComponent(MovesPanelComponent);
-    fixture.detectChanges();
-    const click = (id: string) => {
-      (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click();
-      fixture.detectChanges();
-    };
-    return { click, setMoving, fixture, state: TestBed.inject(ForgeStateService) };
-  }
-
-  it('saves what the character does and holds, and nothing once it is all off', () => {
-    const { click, state, fixture } = panel();
-    click('cf-life-hop');
-    click('cf-hold-book');
-    expect(state.config().life).toEqual({ hop: true, holding: 'book' });
-    expect(fixture.nativeElement.querySelector('[data-testid="cf-hold-book"]').getAttribute('aria-pressed')).toBe('true');
-    click('cf-life-hop');
-    click('cf-hold-none');
-    expect('life' in state.config()).toBeFalse();
-  });
-
-  it('holds the preview still when asked, and remembers it', () => {
-    localStorage.setItem('hug.forge.alive', '1');
-    const { click, setMoving, fixture } = panel();
-    expect(setMoving).toHaveBeenCalledWith(true);
-    click('cf-alive');
-    expect(setMoving).toHaveBeenCalledWith(false);
-    expect(localStorage.getItem('hug.forge.alive')).toBe('0');
-    expect(fixture.componentInstance.life()).toEqual({});
   });
 });

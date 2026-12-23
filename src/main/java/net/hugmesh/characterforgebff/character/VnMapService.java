@@ -178,7 +178,6 @@ public class VnMapService {
         }
 
         out.put("style", styleOf(packId));
-        out.set("life", buildLife(vnCharacter.path("life")));
 
         // GUARANTEE: /map can never emit a config the create/update surface rejects.
         return Char3DConfigValidator.validate(out);
@@ -256,20 +255,6 @@ public class VnMapService {
                 expr != null && Char3DConfigValidator.EXPRESSIONS.contains(expr)
                         ? expr : "neutral");
         return source;
-    }
-
-    /** The studio's {@code life}: same switches and prop names, but its {@code finish}
-     *  (outline and shading) is only an outline here. Anything else is dropped. */
-    private static ObjectNode buildLife(JsonNode vnLife) {
-        ObjectNode life = MAPPER.createObjectNode();
-        for (String key : Char3DConfigValidator.LIFE_SWITCHES) {
-            life.put(key, vnLife.path("outline".equals(key) ? "finish" : key).asBoolean(false));
-        }
-        String holding = vnLife.path("holding").asText("");
-        if (Char3DConfigValidator.PROPS.contains(holding)) {
-            life.put("holding", holding);
-        }
-        return life;
     }
 
     /** A well-formed bounded partId or null (tolerant drop — never a 400). */

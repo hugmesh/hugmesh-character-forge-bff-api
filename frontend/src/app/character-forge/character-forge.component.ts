@@ -6,7 +6,6 @@ import { CreditsComponent } from './panels/credits.component';
 import { ExpressionMakerComponent } from './panels/expression-maker.component';
 import { PackSelectorComponent } from './panels/pack-selector.component';
 import { SavePanelComponent } from './panels/save-panel.component';
-import { MovesPanelComponent } from './panels/moves-panel.component';
 import { StickerMakerComponent } from './panels/sticker-maker.component';
 import { ForgeStateService } from './services/forge-state.service';
 import { EngineBridgeService, ForgeView } from './services/engine-bridge.service';
@@ -25,7 +24,7 @@ import { AvatarFanoutService, PlatformResult } from './services/avatar-fanout.se
 export const SET_CONFIG_DEBOUNCE_MS = 80;
 
 export type ForgeTab =
-  'face' | 'body' | 'parts' | 'colours' | 'expressions' | 'moves' | 'stickers' | 'models' | 'save';
+  'face' | 'body' | 'parts' | 'colours' | 'expressions' | 'stickers' | 'models' | 'save';
 
 /** The tabs, and what the preview should frame while each is open. */
 export const FORGE_TABS: readonly { id: ForgeTab; label: string; view: ForgeView }[] = [
@@ -34,7 +33,6 @@ export const FORGE_TABS: readonly { id: ForgeTab; label: string; view: ForgeView
   { id: 'parts', label: 'Parts', view: 'body' },
   { id: 'colours', label: 'Colours', view: 'body' },
   { id: 'expressions', label: 'Expressions', view: 'face' },
-  { id: 'moves', label: 'Moves', view: 'body' },
   { id: 'stickers', label: 'Stickers', view: 'face' },
   { id: 'models', label: 'Models', view: 'body' },
   { id: 'save', label: 'Save', view: 'body' },
@@ -60,7 +58,6 @@ export const FORGE_TABS: readonly { id: ForgeTab; label: string; view: ForgeView
     PackSelectorComponent,
     ConfigEditorComponent,
     ExpressionMakerComponent,
-    MovesPanelComponent,
     StickerMakerComponent,
     SavePanelComponent,
     CreditsComponent,

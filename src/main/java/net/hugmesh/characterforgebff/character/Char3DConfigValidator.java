@@ -149,15 +149,7 @@ public final class Char3DConfigValidator {
     private static final Pattern KEY = Pattern.compile(KEY_PATTERN);
 
     private static final Set<String> ROOT_KEYS = Set.of(
-            "schemaVersion", "name", "source", "body", "head", "parts", "materials", "style", "rig",
-            "life");
-    /** How the character carries itself: each switch is a boolean, stored only when on. */
-    public static final List<String> LIFE_SWITCHES = List.of("hop", "hearts", "sparkles", "outline");
-    /** What {@code life.holding} may name. */
-    public static final List<String> PROPS = List.of(
-            "orb", "magnifier", "key", "book", "hammer", "shield", "rocket", "plug", "gamepad", "message");
-    private static final Set<String> LIFE_KEYS =
-            Set.of("hop", "hearts", "sparkles", "outline", "holding");
+            "schemaVersion", "name", "source", "body", "head", "parts", "materials", "style", "rig");
     /** Rig joints a definition may nudge — the assembler's face/head anchors. */
     public static final List<String> RIG_JOINTS = List.of(
             "head", "jaw", "eye_l", "eye_r", "brow_l", "brow_r", "ear_l", "ear_r");
@@ -240,13 +232,6 @@ public final class Char3DConfigValidator {
                 out.set("rig", cleanRig);
             }
         }
-        JsonNode life = root.get("life");
-        if (life != null && !life.isNull()) {
-            ObjectNode cleanLife = validateLife(life);
-            if (!cleanLife.isEmpty()) {
-                out.set("life", cleanLife);
-            }
-        }
 
         return out;
     }
@@ -286,32 +271,6 @@ public final class Char3DConfigValidator {
             if (!clean.isEmpty()) {
                 out.set(joint, clean);
             }
-        }
-        return out;
-    }
-
-    /** Sparse like the rig: a switch that is off, and empty hands, are left out. */
-    private static ObjectNode validateLife(JsonNode life) {
-        if (!life.isObject()) {
-            throw bad("definition.life must be a JSON object");
-        }
-        ObjectNode out = MAPPER.createObjectNode();
-        rejectUnknownKeys(life, LIFE_KEYS, "definition.life");
-        for (String key : LIFE_SWITCHES) {
-            JsonNode on = life.get(key);
-            if (on == null || on.isNull()) {
-                continue;
-            }
-            if (!on.isBoolean()) {
-                throw bad("definition.life." + key + " must be a boolean");
-            }
-            if (on.booleanValue()) {
-                out.put(key, true);
-            }
-        }
-        JsonNode holding = life.get("holding");
-        if (holding != null && !holding.isNull()) {
-            out.put("holding", requireEnum(holding, PROPS, "definition.life.holding"));
         }
         return out;
     }

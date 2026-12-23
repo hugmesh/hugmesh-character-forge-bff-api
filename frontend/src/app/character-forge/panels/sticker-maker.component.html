@@ -13,16 +13,6 @@
     <input type="checkbox" data-testid="cf-sticker-outline" [checked]="outline()" (change)="onOutline($event)" />
     White edge
   </label>
-  <label class="check">
-    <input type="checkbox" data-testid="cf-sticker-moving" [checked]="moving()" (change)="onMoving($event)" />
-    Moving
-  </label>
-  @if (moving()) {
-    <p class="hint">
-      They breathe, blink and do what you chose under Moves. Takes about a minute.
-      For a character that talks in a scene, save still ones: its mouth is drawn for it there.
-    </p>
-  }
   <div class="actions">
     <button type="button" class="primary" data-testid="cf-sticker-make"
             [attr.aria-disabled]="engine.ready() && !busy() ? null : 'true'" (click)="makeAll()">
