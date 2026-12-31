@@ -1,5 +1,6 @@
-import { Frame, encodeApng } from './apng';
 import { FaceBox, FaceMap, readFace, writeFace } from './face-map';
+import { encodeGif } from './gif';
+import { Frame } from './palette';
 
 /**
  * Turns a transparent PNG of a character into a finished sticker: trimmed to
@@ -7,7 +8,7 @@ import { FaceBox, FaceMap, readFace, writeFace } from './face-map';
  *
  * The same file lives in hugmesh-character-studio-ui
  * (src/app/character-studio/util/sticker-canvas.ts): native federation forbids
- * importing across remotes. Change both.
+ * importing across remotes. Change both. (Drawings, `renderStickerSvg`, are only there.)
  */
 export interface StickerStyle {
   /** Side of the square result in pixels. */
@@ -67,7 +68,7 @@ export async function renderMovingSticker(sources: readonly Blob[], style: Stick
     for (;;) {
       const frames: Frame[] = images.map(image =>
         context(draw(image, { ...style, size }, box).canvas).getImageData(0, 0, size, size));
-      const blob = await encodeApng(frames, frameMs);
+      const blob = encodeGif(frames, frameMs);
       if (blob.size <= STICKER_MAX_BYTES || size <= 128) {
         return blob;
       }
@@ -112,7 +113,8 @@ function drawnBox(images: readonly ImageBitmap[]): Bounds {
   return box;
 }
 
-function draw(image: ImageBitmap, style: StickerStyle, box: Bounds): Drawing {
+/** Where everything goes on the finished sticker. */
+function layout(style: StickerStyle, box: Bounds) {
   const { size } = style;
   const caption = style.caption.trim().slice(0, MAX_CAPTION);
   const edge = style.outline ? Math.round(size * 0.022) : 0;
@@ -125,6 +127,11 @@ function draw(image: ImageBitmap, style: StickerStyle, box: Bounds): Drawing {
   const h = box.h * scale;
   const x = (size - w) / 2;
   const y = margin + (room.h - h) / 2;
+  return { size, caption, edge, scale, x, y, w, h, captionY: size - margin - captionSpace * 0.42 };
+}
+
+function draw(image: ImageBitmap, style: StickerStyle, box: Bounds): Drawing {
+  const { size, caption, edge, scale, x, y, w, h, captionY } = layout(style, box);
 
   const place = ([bx, by, bw, bh]: FaceBox): FaceBox => [
     ((bx * image.width - box.x) * scale + x) / size, ((by * image.height - box.y) * scale + y) / size,
@@ -135,7 +142,7 @@ function draw(image: ImageBitmap, style: StickerStyle, box: Bounds): Drawing {
   figureCtx.imageSmoothingQuality = 'high';
   figureCtx.drawImage(image, box.x, box.y, box.w, box.h, x, y, w, h);
   if (caption) {
-    drawCaption(figureCtx, caption, size, size - margin - captionSpace * 0.42);
+    drawCaption(figureCtx, caption, size, captionY);
   }
   if (!edge) {
     return { canvas: figure, place };
@@ -159,16 +166,23 @@ function draw(image: ImageBitmap, style: StickerStyle, box: Bounds): Drawing {
   return { canvas: out, place };
 }
 
-function drawCaption(ctx: CanvasRenderingContext2D, text: string, size: number, y: number): void {
+const CAPTION_FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+
+/** Sets the font on `ctx` as well. */
+function captionSize(ctx: CanvasRenderingContext2D, text: string, size: number): number {
   let px = Math.round(size * 0.13);
-  const font = (n: number) => `700 ${n}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
-  ctx.font = font(px);
+  ctx.font = `700 ${px}px ${CAPTION_FONT}`;
   const width = ctx.measureText(text).width;
   const room = size * 0.88;
   if (width > room) {
     px = Math.max(10, Math.floor((px * room) / width));
-    ctx.font = font(px);
+    ctx.font = `700 ${px}px ${CAPTION_FONT}`;
   }
+  return px;
+}
+
+function drawCaption(ctx: CanvasRenderingContext2D, text: string, size: number, y: number): void {
+  const px = captionSize(ctx, text, size);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';

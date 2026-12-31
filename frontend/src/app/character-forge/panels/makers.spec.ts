@@ -148,7 +148,7 @@ describe('StickerMakerComponent', () => {
     expect(cmp.tiles().length).toBe(11);
     expect(requests.length).toBe(11 * 32);
     expect(requests.slice(0, 3).map(r => r.at)).toEqual([0, 0.1, 0.2]);
-    const decoder = new ImageDecoder({ data: await cmp.tiles()[0].blob.arrayBuffer(), type: 'image/png' });
+    const decoder = new ImageDecoder({ data: await cmp.tiles()[0].blob.arrayBuffer(), type: 'image/gif' });
     await decoder.tracks.ready;
     expect(decoder.tracks.selectedTrack!.frameCount).toBe(32);
     decoder.close();
