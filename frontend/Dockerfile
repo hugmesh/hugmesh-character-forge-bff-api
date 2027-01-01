@@ -8,8 +8,7 @@
 # page boots fine without it and shows the "engine bundle not present" panel.
 
 # ---- build ----
-# The output is plain web files, so build once on the runner's own CPU, not per platform.
-FROM --platform=$BUILDPLATFORM node:24-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci --no-audit --no-fund
