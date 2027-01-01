@@ -18,12 +18,9 @@ export class StickerPackService {
   private readonly session = inject(SessionService);
 
   /** Never throws: the caller shows one message per sticker. */
-  async upload(expression: string, picture: Blob, drawing?: Blob): Promise<StickerUploadResult> {
+  async upload(expression: string, png: Blob): Promise<StickerUploadResult> {
     const form = new FormData();
-    form.append('file', picture, `${expression}.${picture.type === 'image/gif' ? 'gif' : 'png'}`);
-    if (drawing) {
-      form.append('svg', drawing, `${expression}.svg`);
-    }
+    form.append('file', png, `${expression}.png`);
     form.append('expression', expression);
     try {
       const res = await fetch('/bff/user/character/stickers', {
@@ -32,7 +29,7 @@ export class StickerPackService {
         body: form,
       });
       if (res.ok) {
-        return { ok: true, message: 'Saved. You find it in the sticker list of the chat.' };
+        return { ok: true, message: 'Saved. It appears in chat once it has been reviewed.' };
       }
       switch (res.status) {
         case 401:

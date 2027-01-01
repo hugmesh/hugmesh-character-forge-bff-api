@@ -159,13 +159,13 @@ export class StickerMakerComponent {
   }
 
   download(tile: StickerTile): void {
-    saveBlob(tile.blob, `${this.fileStem()}-${safeFileName(tile.title)}.${endingOf(tile.blob)}`);
+    saveBlob(tile.blob, `${this.fileStem()}-${safeFileName(tile.title)}.png`);
   }
 
   async downloadAll(): Promise<void> {
     const taken = new Set<string>();
     const entries = await Promise.all(this.tiles().map(async t => ({
-      name: `${safeFileName(t.title, taken)}.${endingOf(t.blob)}`,
+      name: `${safeFileName(t.title, taken)}.png`,
       data: new Uint8Array(await t.blob.arrayBuffer()),
     })));
     saveBlob(zip(entries), `${this.fileStem()}-stickers.zip`);
@@ -198,7 +198,7 @@ export class StickerMakerComponent {
     }
     this.busy.set(false);
     this.status.set(saved === tiles.length
-      ? `Saved ${saved} stickers. You find them in the sticker list of the chat.`
+      ? `Saved ${saved} stickers. They appear in chat once they have been reviewed.`
       : `Saved ${saved} of ${tiles.length}. The next one was refused; the reason is under it.`);
   }
 
@@ -254,11 +254,6 @@ export class StickerMakerComponent {
       URL.revokeObjectURL(tile.url);
     }
   }
-}
-
-/** A still one is a picture of the 3D figure (PNG), a moving one a GIF. */
-function endingOf(sticker: Blob): string {
-  return sticker.type === 'image/gif' ? 'gif' : 'png';
 }
 
 function saveBlob(blob: Blob, name: string): void {
